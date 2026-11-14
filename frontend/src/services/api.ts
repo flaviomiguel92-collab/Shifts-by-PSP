@@ -1,3 +1,4 @@
+import { dataCache, cacheDomain } from './dataCache';
 import { session } from './session';
 import { ShiftTypeConfig, Shift, Gratification, CalendarEvent } from '../types';
 import { Occurrence } from '../types/occurrence';
@@ -8,28 +9,87 @@ if (!process.env.EXPO_PUBLIC_API_URL) {
 const API_ROOT = process.env.EXPO_PUBLIC_API_URL || '';
 const API_BASE_URL = API_ROOT + '/api';
 
-const apiFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
+const cacheable = (key: string) => ['shifts', 'shift-types', 'cycles', 'events', 'gratifications', 'gratified-entries', 'occurrences', 'stats'].includes(cacheDomain(key));
+export const readCachedData = (path: string): unknown => dataCache.peek('/api/' + path);
+
+export const apiFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
   const token = await session.read();
+  const requestOwner = token ? await session.owner(token) : null;
+  if (requestOwner && dataCache.owner && requestOwner !== dataCache.owner) {
+    throw new Error('A sessão mudou noutra janela. Aguarde a atualização.');
+  }
+  const canCache = !!requestOwner && requestOwner === dataCache.owner;
+  const key = url.startsWith(API_ROOT + '/') ? url.slice(API_ROOT.length) : '';
+  const method = (init.method || 'GET').toUpperCase();
+  const epoch = dataCache.epoch;
+  const generation = dataCache.generation(key);
+  const ensureCurrent = async () => {
+    if (await session.read() !== token) throw new Error('A sessão mudou durante o pedido.');
+    if (method === 'GET' && epoch === dataCache.epoch && generation !== dataCache.generation(key)) {
+      throw new Error('Os dados foram alterados durante o pedido.');
+    }
+  };
   const headers = {
     ...(init.headers || {}),
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     'X-Requested-By': 'shift-olama',
   };
-  const response = await fetch(url, { ...init, headers, credentials: 'include' });
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (init.signal?.aborted) abort();
+  init.signal?.addEventListener('abort', abort);
+  const timeout = setTimeout(abort, 60000);
+  let response: Response;
+  let fromCache = false;
+  try {
+    response = await fetch(url, { ...init, signal: controller.signal, headers, credentials: 'include' });
+  } catch (error) {
+    await ensureCurrent();
+    const saved = method === 'GET' && canCache && cacheable(key) ? dataCache.peek(key) : undefined;
+    if (saved === undefined) throw error;
+    fromCache = true;
+    response = new Response(JSON.stringify(saved), { headers: { 'content-type': 'application/json' } });
+  } finally {
+    clearTimeout(timeout);
+    init.signal?.removeEventListener('abort', abort);
+  }
   if (response.status === 401 && token) await session.invalidate(token);
-  const ensureCurrent = async () => {
-    if (await session.read() !== token) throw new Error('A sessão mudou durante o pedido.');
-  };
   await ensureCurrent();
-  // Data stores must not receive results from a previous account after logout/login.
+  if (response.status >= 500 && method === 'GET' && canCache && cacheable(key)) {
+    const saved = dataCache.peek(key);
+    if (saved !== undefined) {
+      fromCache = true;
+      response = new Response(JSON.stringify(saved), { headers: { 'content-type': 'application/json' } });
+    }
+  }
+  if (response.ok && method !== 'GET' && canCache && cacheable(key)) {
+    // Remove every affected scope durably before returning mutation success.
+    // Refresh confirmed server copies in the background, never replay snapshots.
+    const paths = await dataCache.invalidate(key);
+    const scopes = [...new Set([...paths, '/api/' + cacheDomain(key)])];
+    void Promise.allSettled(scopes.map(async (path) => {
+      if (await session.read() !== token || epoch !== dataCache.epoch) return;
+      const fresh = await apiFetch(API_ROOT + path);
+      if (fresh.ok) await fresh.json();
+    }));
+  }
   const json = response.json.bind(response);
   response.json = async () => {
     const result = await json();
     await ensureCurrent();
+    if (response.ok && method === 'GET' && cacheable(key) && !fromCache && canCache) {
+      await dataCache.put(key, result, epoch, generation);
+    }
     return result;
   };
   return response;
+};
+
+export const getOccurrence = async (id: string): Promise<Occurrence> => {
+  const response = await apiFetch(`${API_BASE_URL}/occurrences/${id}`);
+  if (!response.ok) throw new Error('Não foi possível abrir a ocorrência.');
+  return response.json();
 };
 
 export const createOccurrence = async (data: Partial<Occurrence>): Promise<Occurrence> => {

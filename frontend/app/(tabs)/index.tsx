@@ -17,6 +17,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useDataStore, Cycle, GratifiedEntry } from '../../src/store/dataStore';
+import { readCachedData } from '../../src/services/api';
+import { useCacheStatus } from '../../src/services/dataCache';
 import { Shift, CalendarEvent, ShiftTypeConfig } from '../../src/types';
 import {
   formatMonth,
@@ -142,6 +144,9 @@ export default function CalendarScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [isLoadingShifts, setIsLoadingShifts] = useState(false);
+  const cachedAt = useCacheStatus((state) => state.lastUpdated);
+  const hasSavedMonth = (!!cachedAt && Array.isArray(readCachedData(`shifts?month=${currentMonth}`)))
+    || shifts.some((shift: Shift) => shift.date.startsWith(currentMonth));
   const [isApplyingCycle, setIsApplyingCycle] = useState(false);
   const [isOptionsExpanded, setIsOptionsExpanded] = useState(false);
 
@@ -822,7 +827,7 @@ export default function CalendarScreen() {
             t={t}
           />
 
-          {isLoadingShifts && !refreshing ? (
+          {isLoadingShifts && !refreshing && !hasSavedMonth ? (
             <View style={styles.skeletonGrid}>
               {Array.from({ length: 5 }).map((_, i) => (
                 <SkeletonCalendarRow key={i} />
@@ -842,7 +847,7 @@ export default function CalendarScreen() {
             editMode={editMode}
             selectedDates={selectedDates}
             cycleStartDate={cycleStartDate}
-            loading={isLoadingShifts && !refreshing}
+            loading={isLoadingShifts && !refreshing && !hasSavedMonth}
             getShiftForDay={getShiftForDay}
             getShiftDisplayColor={getShiftDisplayColor}
             getShiftDisplayName={getShiftDisplayName}

@@ -4,6 +4,7 @@ import { storage } from '../utils/storage';
 import { ShiftTypeConfig, Shift, Gratification, CalendarEvent } from '../types';
 import { Occurrence } from '../types/occurrence';
 import { getCurrentMonth, getCurrentYear } from '../utils/helpers';
+import { dataCache } from '../services/dataCache';
 
 const STORAGE_KEY = 'app_data';
 
@@ -13,7 +14,7 @@ const STORAGE_KEY = 'app_data';
 //   • gratifiedConfig   — user-defined calculation parameters
 //   • gratifiedTemplates — saved gratificado templates (name presets)
 //
-// SERVER-BACKED (fetched fresh on login; never persisted locally):
+// SERVER-BACKED (confirmed API responses have a bounded, per-owner read cache):
 //   • shifts, gratifications, occurrences, cycles, gratifiedEntries
 //
 // BOTH (server-authoritative but also cached locally for offline bootstrap):
@@ -90,6 +91,7 @@ interface DataStore {
   setCurrentMonth: (month: string) => void;
   setCurrentYear: (year: string) => void;
   clearSyncedCollections: () => void;
+  hydrateCache: () => void;
 
   createOccurrence: (data: Partial<Occurrence>) => Promise<Occurrence>;
   fetchOccurrences: (status?: string, classification?: string) => Promise<Occurrence[]>;
@@ -179,7 +181,26 @@ export const useDataStore = create<DataStore>((set, get) => ({
   setCurrentYear: (year) => set({ currentYear: year }),
 
   clearSyncedCollections: () =>
-    set({ shifts: [], gratifications: [], occurrences: [], cycles: [], events: [], gratifiedEntries: [] }),
+    set({ shifts: [], shiftTypes: [], gratifications: [], occurrences: [], cycles: [], events: [], gratifiedEntries: [] }),
+
+  hydrateCache: () => {
+    const lastScope = dataCache.keys().filter((key) => /^\/api\/shifts\?month=\d{4}-\d{2}$/.test(key)).slice(-1)[0];
+    const month = lastScope?.split('month=')[1] || get().currentMonth;
+    const read = (path: string, fallback?: string): unknown[] => {
+      const value = api.readCachedData(path);
+      if (Array.isArray(value)) return value;
+      const other = fallback ? api.readCachedData(fallback) : undefined;
+      return Array.isArray(other) ? other : [];
+    };
+    set({ currentMonth: month, currentYear: month.slice(0, 4),
+      shifts: read(`shifts?month=${month}`) as Shift[],
+      shiftTypes: read('shift-types') as ShiftTypeConfig[],
+      cycles: read('cycles') as Cycle[], events: read(`events?month=${month}`, 'events') as CalendarEvent[],
+      gratifiedEntries: read(`gratified-entries?month=${month}`, 'gratified-entries') as GratifiedEntry[],
+      gratifications: read(`gratifications?month=${month}&year=${month.slice(0, 4)}`) as Gratification[],
+      occurrences: read('occurrences') as Occurrence[],
+    });
+  },
 
   // ==================== OCCURRENCES ====================
 
@@ -213,9 +234,11 @@ export const useDataStore = create<DataStore>((set, get) => ({
   // ==================== SHIFTS ====================
 
   fetchShifts: async (month) => {
+    const saved = api.readCachedData(month ? `shifts?month=${month}` : 'shifts');
+    if (Array.isArray(saved)) set({ shifts: saved });
     try {
       const result: Shift[] = await api.getShifts(month);
-      set({ shifts: result });
+      if (!month || month === get().currentMonth) set({ shifts: result });
       return result;
     } catch (error) {
       console.error('Error fetching shifts:', error);
@@ -255,6 +278,11 @@ export const useDataStore = create<DataStore>((set, get) => ({
   // ==================== GRATIFICATIONS ====================
 
   fetchGratifications: async (month, year) => {
+    const query = new URLSearchParams();
+    if (month) query.append('month', month);
+    if (year) query.append('year', year);
+    const saved = api.readCachedData('gratifications' + (query.size ? '?' + query : ''));
+    if (Array.isArray(saved)) set({ gratifications: saved });
     try {
       const result: Gratification[] = await api.getGratifications(month, year);
       set({ gratifications: result });
@@ -301,7 +329,9 @@ export const useDataStore = create<DataStore>((set, get) => ({
     if (!data) return;
     const parsed = JSON.parse(data) as Partial<DataStore>;
     set({
-      shiftTypes: parsed?.shiftTypes ?? [],
+      // API snapshots own server-backed shift types. Never re-upload an old
+      // global app_data list over an empty, authoritative server collection.
+      shiftTypes: get().shiftTypes,
       gratifiedConfig: parsed?.gratifiedConfig ?? get().gratifiedConfig,
       gratifiedTemplates: parsed?.gratifiedTemplates ?? [],
     });
@@ -314,6 +344,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   },
 
   resetData: async () => {
+    await dataCache.clearCopy();
     await storage.removeItem(STORAGE_KEY);
     set({
       shifts: [],
@@ -418,7 +449,9 @@ export const useDataStore = create<DataStore>((set, get) => ({
   fetchShiftTypes: async () => {
     try {
       const serverResult: ShiftTypeConfig[] = await api.getShiftTypes();
-      const local: ShiftTypeConfig[] = get().shiftTypes;
+      // Only unsynced local creations may be migrated. A cached server record
+      // absent from a fresh response may have been deleted on another device.
+      const local: ShiftTypeConfig[] = get().shiftTypes.filter((item) => isLocalId(item.id));
 
       if (serverResult.length === 0 && local.length > 0) {
         const synced: ShiftTypeConfig[] = [];
@@ -453,61 +486,31 @@ export const useDataStore = create<DataStore>((set, get) => ({
   },
 
   createShiftType: async (shiftType) => {
-    try {
-      const created: ShiftTypeConfig = await api.createShiftTypeApi({
-        name: shiftType.name ?? '',
-        color: shiftType.color ?? '#6B7280',
-        start_time: shiftType.start_time || shiftType.startTime,
-        end_time: shiftType.end_time || shiftType.endTime,
-        is_working: shiftType.is_working,
-        order: shiftType.order,
-      });
-      set((state) => ({ shiftTypes: [...state.shiftTypes, created] }));
-      get().saveData();
-    } catch (error) {
-      console.warn('[dataStore] createShiftType API failed, using local fallback:', error);
-      const localFallback: ShiftTypeConfig = {
-        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-        name: shiftType.name ?? '',
-        color: shiftType.color ?? '#6B7280',
-        ...shiftType,
-      };
-      set((state) => ({ shiftTypes: [...state.shiftTypes, localFallback] }));
-      get().saveData();
-    }
+    const created = await api.createShiftTypeApi({
+      name: shiftType.name ?? '', color: shiftType.color ?? '#6B7280',
+      start_time: shiftType.start_time || shiftType.startTime,
+      end_time: shiftType.end_time || shiftType.endTime,
+      is_working: shiftType.is_working, order: shiftType.order,
+    });
+    set((state) => ({ shiftTypes: [...state.shiftTypes, created] }));
+    await get().saveData();
   },
 
   deleteShiftType: async (id) => {
-    set((state) => ({
-      shiftTypes: state.shiftTypes.filter((s) => s.id !== id),
-    }));
-    get().saveData();
-    if (isLocalId(id)) return;
-    try {
-      await api.deleteShiftTypeApi(id);
-    } catch (error) {
-      console.warn('[dataStore] deleteShiftType API failed (local already updated):', error);
-    }
+    if (!isLocalId(id)) await api.deleteShiftTypeApi(id);
+    set((state) => ({ shiftTypes: state.shiftTypes.filter((item) => item.id !== id) }));
+    await get().saveData();
   },
 
   updateShiftType: async (id, data) => {
-    set((state) => ({
-      shiftTypes: state.shiftTypes.map((st) => (st.id === id ? { ...st, ...data } : st)),
-    }));
-    get().saveData();
-    if (isLocalId(id)) return;
-    try {
-      await api.updateShiftTypeApi(id, {
-        name: data.name,
-        color: data.color,
-        start_time: data.start_time ?? data.startTime ?? null,
-        end_time: data.end_time ?? data.endTime ?? null,
-        is_working: data.is_working,
-        order: data.order,
-      });
-    } catch (error) {
-      console.warn('[dataStore] updateShiftType API failed (local already updated):', error);
-    }
+    if (!isLocalId(id)) await api.updateShiftTypeApi(id, {
+      name: data.name, color: data.color,
+      start_time: data.start_time ?? data.startTime ?? null,
+      end_time: data.end_time ?? data.endTime ?? null,
+      is_working: data.is_working, order: data.order,
+    });
+    set((state) => ({ shiftTypes: state.shiftTypes.map((item) => item.id === id ? { ...item, ...data } : item) }));
+    await get().saveData();
   },
 
   // ==================== CYCLES ====================
@@ -530,33 +533,23 @@ export const useDataStore = create<DataStore>((set, get) => ({
   },
 
   updateCycle: async (id, data) => {
-    set((state) => ({
-      cycles: state.cycles.map((c) => (c.id === id ? { ...c, ...data } : c)),
-    }));
-    if (isLocalId(id)) return;
-    try {
-      await api.updateCycleApi(id, data);
-    } catch (error) {
-      console.warn('[dataStore] updateCycle API failed (local already updated):', error);
-    }
+    await api.updateCycleApi(id, data);
+    set((state) => ({ cycles: state.cycles.map((item) => item.id === id ? { ...item, ...data } : item) }));
   },
 
   deleteCycle: async (id) => {
-    set((state) => ({ cycles: state.cycles.filter((c) => c.id !== id) }));
-    if (isLocalId(id)) return;
-    try {
-      await api.deleteCycleApi(id);
-    } catch (error) {
-      console.warn('[dataStore] deleteCycle API failed (local already removed):', error);
-    }
+    await api.deleteCycleApi(id);
+    set((state) => ({ cycles: state.cycles.filter((item) => item.id !== id) }));
   },
 
   // ==================== EVENTS ====================
 
   fetchEvents: async (month) => {
+    const saved = api.readCachedData(month ? `events?month=${encodeURIComponent(month)}` : 'events');
+    if (Array.isArray(saved)) set({ events: saved });
     try {
       const result = await api.getEvents(month);
-      set({ events: result });
+      if (!month || month === get().currentMonth) set({ events: result });
     } catch (error) {
       console.warn('[dataStore] fetchEvents failed:', error);
     }
@@ -611,9 +604,11 @@ export const useDataStore = create<DataStore>((set, get) => ({
   },
 
   fetchGratifiedEntries: async (month?: string) => {
+    const saved = api.readCachedData(month ? `gratified-entries?month=${encodeURIComponent(month)}` : 'gratified-entries');
+    if (Array.isArray(saved)) set({ gratifiedEntries: saved });
     try {
       const result = await api.getGratifiedEntries(month);
-      set({ gratifiedEntries: result as unknown as GratifiedEntry[] });
+      if (!month || month === get().currentMonth) set({ gratifiedEntries: result as unknown as GratifiedEntry[] });
     } catch (error) {
       console.warn('[dataStore] fetchGratifiedEntries failed:', error);
     }
@@ -625,14 +620,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   },
 
   deleteGratifiedEntry: async (id) => {
-    set((state) => ({
-      gratifiedEntries: state.gratifiedEntries.filter((e) => e.id !== id),
-    }));
-    if (isLocalId(id)) return;
-    try {
-      await api.deleteGratifiedEntryApi(id);
-    } catch (error) {
-      console.warn('[dataStore] deleteGratifiedEntry API failed (local already removed):', error);
-    }
+    await api.deleteGratifiedEntryApi(id);
+    set((state) => ({ gratifiedEntries: state.gratifiedEntries.filter((item) => item.id !== id) }));
   },
 }));

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PhotoGallery } from './PhotoGallery';
-import { storage } from '../../utils/storage';
+import { apiFetch } from '../../services/api';
 import {
   Occurrence,
   Person,
@@ -121,7 +121,6 @@ export function PersonFormModal({ visible, occurrenceId, apiUrl, mode = 'create'
       return;
     }
     try {
-      const token = await storage.getItem('session_token');
       const person: Partial<Person> = {
         role,
         full_name: name,
@@ -147,10 +146,9 @@ export function PersonFormModal({ visible, occurrenceId, apiUrl, mode = 'create'
       const url = isEditMode && initialPerson
         ? `${apiUrl}/api/occurrences/${occurrenceId}/persons/${initialPerson.id}`
         : `${apiUrl}/api/occurrences/${occurrenceId}/persons`;
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: isEditMode ? 'PUT' : 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(person),

@@ -68,6 +68,8 @@ As ocorrências incluem pessoas e dados sensíveis. O código implementa criptog
 ### 3. Complexidade de sincronização do frontend
 O frontend separa dados server-backed e local-only em [frontend/src/store/dataStore.ts](frontend/src/store/dataStore.ts). Isso reduz riscos de persistência local acidental, mas exige cuidado em qualquer alteração de sincronização.
 
+Foi acrescentada uma cópia de consulta limitada, por dono da sessão e por período, das respostas confirmadas da API. O calendário e as ocorrências podem ser consultados antes da resposta do servidor. Existem testes automatizados de arranque com rede pendente, isolamento, quotas, expiração, invalidação e respostas atrasadas (`frontend/tests/cache.test.cjs`), além dos testes de sessão e fotografias. A validação num dispositivo real e nos respetivos mecanismos nativos de armazenamento continua necessária antes de afirmar cobertura end-to-end completa. Não há fila de alterações offline ou migração MongoDB.
+
 ### 4. Evolução de domínio e backoffice
 O projeto parece estar em crescimento funcional, com várias áreas de negócio integradas; por isso, mudanças em domínios centrais podem ter implicações em múltiplos módulos.
 

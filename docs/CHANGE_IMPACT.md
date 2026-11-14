@@ -6,6 +6,8 @@ Este documento identifica os pontos do sistema que são mais sensíveis a regres
 
 ## Áreas com maior acoplamento
 
+A cópia de consulta local liga `services/session.ts`, `services/dataCache.ts`, `utils/cacheStorage.ts`, `services/api.ts`, `store/authStore.ts`, `store/dataStore.ts` e os ecrãs de calendário/ocorrências. Alterações futuras devem validar dono da sessão, invalidação após eliminações/resets, respostas vazias, períodos distintos, respostas atrasadas, limites de espaço e limpeza de fotografias/PII. Uma sessão revogada remotamente só pode ter a cópia removida depois de o dispositivo conhecer a revogação pela rede.
+
 ### 1. Autenticação e sessão
 Ficheiros centrais:
 - [backend/auth/dependencies.py](backend/auth/dependencies.py)

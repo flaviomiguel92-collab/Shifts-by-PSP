@@ -12,10 +12,11 @@ function app({ token, storageFailure = false, platform = 'native', timeout = fal
   let clears = 0;
   const data = { clearSyncedCollections() { clears++; } };
   const cache = new Map();
+  let snapshot = null;
   const context = vm.createContext({
     console, process: { env: { EXPO_PUBLIC_API_URL: 'https://example.test' } },
     setTimeout: timeout ? (callback) => setTimeout(callback, 10) : setTimeout,
-    clearTimeout, AbortController, fetch: (...args) => fetch(...args),
+    clearTimeout, AbortController, Response, URLSearchParams, fetch: (...args) => fetch(...args),
     window: { localStorage: {
       getItem: (key) => { if (storageFailure) throw Error('unavailable'); return values.get(key) ?? null; },
       setItem: (key, value) => { if (storageFailure) throw Error('unavailable'); values.set(key, value); },
@@ -33,6 +34,9 @@ function app({ token, storageFailure = false, platform = 'native', timeout = fal
     const req = (name) => {
       if (name === 'zustand') return { create: (initializer) => createStore(initializer) };
       if (name.endsWith('/dataStore')) return { useDataStore: { getState: () => data } };
+      if (name.endsWith('/cacheStorage')) return { cacheStorage: {
+        read: async () => snapshot, write: async (value) => { snapshot = value; }, clear: async () => { snapshot = null; },
+      } };
       if (name === 'react-native') return { Platform: { OS: platform } };
       if (name === '@react-native-async-storage/async-storage') return {
         getItem: async (key) => { if (storageFailure) throw Error('unavailable'); return values.get(key) ?? null; },

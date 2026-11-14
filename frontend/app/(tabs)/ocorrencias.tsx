@@ -15,10 +15,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { PhotoGallery } from '../../src/components/occurrence/PhotoGallery';
-import { updateOccurrence, deleteOccurrence } from '../../src/services/api';
+import { getOccurrence } from '../../src/services/api';
+import { useAuthStore } from '../../src/store/authStore';
 import { photoUri } from '../../src/utils/photos';
 import { useDataStore } from '../../src/store/dataStore';
-import { storage } from '../../src/utils/storage';
 import { formatDate } from '../../src/utils/helpers';
 import { HeaderWithBack } from '../../src/components/HeaderWithBack';
 import { PersonFormModal } from '../../src/components/occurrence/PersonFormModal';
@@ -33,12 +33,15 @@ import {
   DocumentType,
 } from '../../src/types/occurrence';
 
-const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_API_URL || '';
+const API_URL = process.env.EXPO_PUBLIC_API_URL || process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
 export default function OcorrenciasScreen() {
   const th = useTheme();
   const isLight = !th.isDark;
-  const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
+  const occurrences = useDataStore((state) => state.occurrences);
+  const authStatus = useAuthStore((state) => state.status);
+  const setOccurrences = (update: (items: Occurrence[]) => Occurrence[]) =>
+    useDataStore.setState((state) => ({ occurrences: update(state.occurrences) }));
   const [refreshing, setRefreshing] = useState(false);
   const [savingPhotos, setSavingPhotos] = useState(false);
   const activeOccurrence = useRef<string | null>(null);
@@ -50,23 +53,13 @@ export default function OcorrenciasScreen() {
   const [editingPerson, setEditingPerson] = useState<Person | null>(null);
 
   const fetchOccurrences = async () => {
-    try {
-      const token = await storage.getItem('session_token');
-      const response = await fetch(`${API_URL}/api/occurrences`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setOccurrences(data);
-      }
-    } catch (error) {
-      console.error('Fetch occurrences error:', error);
-    }
+    try { await useDataStore.getState().fetchOccurrences(); }
+    catch { /* Keep the last confirmed copy while the server is unavailable. */ }
   };
 
   useEffect(() => {
-    fetchOccurrences();
-  }, []);
+    if (authStatus === 'authenticated') void useDataStore.getState().fetchOccurrences().catch(() => {});
+  }, [authStatus]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -90,14 +83,8 @@ export default function OcorrenciasScreen() {
 
     if ('full_name' in updated && 'id' in updated) {
       try {
-        const token = await storage.getItem('session_token');
-        const response = await fetch(`${API_URL}/api/occurrences/${selectedOccurrence.id}`, {
-          headers: { 'Authorization': `Bearer ${token}` },
-        });
-        if (response.ok) {
-          const refreshed = await response.json();
-          setSelectedOccurrence(refreshed);
-        }
+        const refreshed = await getOccurrence(selectedOccurrence.id);
+        setSelectedOccurrence(refreshed);
       } catch (error) {
         console.error('Refresh selected occurrence after person save error:', error);
       }
@@ -125,7 +112,7 @@ export default function OcorrenciasScreen() {
     const id = selectedOccurrence.id;
     setSavingPhotos(true);
     try {
-      const updated = await updateOccurrence(id, { photos });
+      const updated = await useDataStore.getState().updateOccurrence(id, { photos });
       if (activeOccurrence.current !== id) return;
       setSelectedOccurrence(updated);
       setOccurrences((items) => items.map((item) => item.id === updated.id ? updated : item));
@@ -138,21 +125,9 @@ export default function OcorrenciasScreen() {
     if (!selectedOccurrence) return;
 
     try {
-      const token = await storage.getItem('session_token');
-      const response = await fetch(`${API_URL}/api/occurrences/${selectedOccurrence.id}`, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      if (response.ok) {
-        const updated = await response.json();
-        setSelectedOccurrence(updated);
-        await fetchOccurrences();
-      }
+      const updated = await useDataStore.getState().updateOccurrence(selectedOccurrence.id, { status: newStatus as Occurrence['status'] });
+      setSelectedOccurrence(updated);
+      await fetchOccurrences();
     } catch (error) {
       console.error('Update status error:', error);
     }
@@ -165,7 +140,7 @@ export default function OcorrenciasScreen() {
 
     const executeDelete = async () => {
       try {
-        await deleteOccurrence(occurrenceId);
+        await useDataStore.getState().deleteOccurrence(occurrenceId);
         useDataStore.setState((state) => ({ occurrences: state.occurrences.filter((item) => item.id !== occurrenceId) }));
         setEditingPerson(null);
         setShowPersonModal(false);

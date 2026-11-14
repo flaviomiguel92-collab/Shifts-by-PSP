@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { session } from '../services/session';
+import { dataCache } from '../services/dataCache';
 import { storage } from '../utils/storage';
 import { User } from '../types';
 import { useDataStore } from './dataStore';
@@ -77,20 +78,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const token = await session.read();
         if (revision !== session.revision) return get().isAuthenticated;
         if (!token) {
+          await dataCache.clear();
           useDataStore.getState().clearSyncedCollections();
           set({ user: null, isAuthenticated: false, sessionToken: null, status: 'anonymous' });
           return false;
         }
-        // Restore the app shell from local credentials immediately. Every data
-        // request is still authenticated by the server; no private data is cached.
+        // Restore only this session owner's confirmed snapshots before opening
+        // the app. Server validation and fresh reads continue in the background.
         if (get().sessionToken !== token) {
           useDataStore.getState().clearSyncedCollections();
+          const owner = await session.owner(token);
+          if (revision !== session.revision) return get().isAuthenticated;
+          if (owner) {
+            if (dataCache.owner !== owner) await dataCache.activate(owner);
+            useDataStore.getState().hydrateCache();
+          }
+          if (revision !== session.revision) return get().isAuthenticated;
           set({ user: null, sessionToken: token, isAuthenticated: true });
         }
         const response = await fetch(`${API_URL}/api/auth/me`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
+        if (await session.read() !== token) return get().isAuthenticated;
         if (revision !== session.revision) return get().isAuthenticated;
         if (response.status === 401) {
           await session.invalidate(token);
@@ -100,6 +110,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         assertJsonResponse(response);
         const user = await response.json();
         if (!user?.user_id) throw new Error('Resposta de sessão inválida.');
+        if (revision !== session.revision) return get().isAuthenticated;
+        if (await session.read() !== token) return get().isAuthenticated;
+        await session.identify(token, user.user_id);
         if (revision !== session.revision) return get().isAuthenticated;
         set({ user, sessionToken: token, isAuthenticated: true, status: 'authenticated', sessionError: null });
         return true;
@@ -142,7 +155,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Always store the session token for Bearer auth on every platform.
       // Web uses localStorage (persists across tabs/restarts); native uses AsyncStorage.
-      await session.save(data.session_token);
+      await session.save(data.session_token, data.user.user_id);
       useDataStore.getState().clearSyncedCollections();
 
       set({
@@ -192,7 +205,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const data = await response.json();
 
       // Always store the session token for Bearer auth on every platform.
-      await session.save(data.session_token);
+      await session.save(data.session_token, data.user.user_id);
       useDataStore.getState().clearSyncedCollections();
 
       set({

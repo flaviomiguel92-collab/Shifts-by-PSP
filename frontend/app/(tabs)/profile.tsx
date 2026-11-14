@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import { useDataStore } from '../../src/store/dataStore';
 import { useAuthStore } from '../../src/store/authStore';
+import { dataCache } from '../../src/services/dataCache';
 import { usePreferencesStore } from '../../src/store/preferencesStore';
 import { useTheme } from '../../src/theme/themes';
 import {
@@ -464,6 +465,9 @@ export default function ProfileScreen() {
           <PRow Icon={TriangleAlert} color="red" title="Limpar dados"
             subtitle="Reset opções"
             onPress={() => open('reset')} isLight={isLight} />
+          <PRow Icon={Trash2} color="amber" title="Limpar cópia local"
+            subtitle="Liberta espaço neste dispositivo; mantém os dados no servidor"
+            onPress={() => { void dataCache.clearCopy(); }} isLight={isLight} />
         </PGroup>
 
         {/* Logout */}

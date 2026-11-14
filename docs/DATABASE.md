@@ -150,6 +150,10 @@ Isso é visível em:
 
 ## Migrações e manutenção
 
+### Cópia de consulta no dispositivo
+
+O frontend dispõe de um snapshot local versionado de respostas confirmadas da API. Não cria coleções MongoDB ou endpoints novos: usa IndexedDB no navegador e um ficheiro privado no dispositivo nativo, com dono vinculado à sessão, consultas por período, limite de 25 MB/60 consultas e expiração de 30 dias. Ocorrências incluem os dados e fotografias já recebidos. Logout, revogação conhecida e eliminação de conta removem a cópia; mutações confirmadas invalidam as consultas afetadas. Este armazenamento não é uma fonte autoritativa nem uma fila de operações offline.
+
 ### Startup-safe migrations
 A lógica em [backend/db.py](backend/db.py) evita drops indiscriminados em startup normal. O comportamento é explicitamente seguro e destinado a ambientes de produção.
 

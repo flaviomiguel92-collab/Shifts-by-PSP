@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { storage } from '../../utils/storage';
+import { apiFetch } from '../../services/api';
 import {
   Occurrence,
   getOccurrenceClassifications,
@@ -139,11 +139,9 @@ export function CreateOccurrenceModal({ visible, apiUrl, onClose, onCreated }: P
 
     setIsSubmitting(true);
     try {
-      const token = await storage.getItem('session_token');
-      const response = await fetch(`${apiUrl}/api/occurrences`, {
+      const response = await apiFetch(`${apiUrl}/api/occurrences`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ date, time, location, description, classification }),
