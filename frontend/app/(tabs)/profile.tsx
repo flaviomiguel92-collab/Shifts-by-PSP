@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { router } from 'expo-router';
 import {
   View, Text, TouchableOpacity, ScrollView, SafeAreaView,
   Platform, StyleSheet, Modal, Alert, TextInput, ActivityIndicator,
@@ -456,6 +457,9 @@ export default function ProfileScreen() {
           <PRow Icon={Settings2} color="purple" title="Configurações gratificados"
             subtitle="Valores e horários"
             onPress={() => open('config')} isLight={isLight} />
+          <PRow Icon={Settings2} color="blue" title="Configurações de estupefacientes"
+            subtitle="Substâncias e fórmulas da calculadora"
+            onPress={() => router.push('/configuracao-estupefacientes')} isLight={isLight} />
         </PGroup>
 
         <PGroup label="Conta" isLight={isLight}>

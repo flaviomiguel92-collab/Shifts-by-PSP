@@ -1,5 +1,15 @@
 # Inventário de funcionalidades
 
+### Patrulha e calculadora de estupefacientes
+
+- A aba **Patrulha** agrupa ferramentas independentes: **Ocorrências** e **Calculadora de estupefacientes**. A rota antiga de ocorrências redireciona para a nova página; os registos e APIs não mudam.
+- A calculadora é autónoma, sem associação ou histórico em ocorrências. Apresenta as substâncias configuradas, campos de gramas e o total automático de dias/doses médias diárias. Aceita vírgula ou ponto decimal. Pesos iniciam a zero e não são persistidos.
+- A regra solicitada pelo utilizador apresenta «Consumo» até 10 dias, inclusive, e «Tráfico» acima de 10. A interface identifica expressamente estes rótulos como indicador quantitativo estimado e assinala que a apreciação depende também dos restantes factos. Sem peso ou com entradas inválidas não apresenta conclusão.
+- Referências iniciais: heroína 0,1 g; cocaína em cloridrato 0,2 g; haxixe 0,5 g a 10% THC; liamba 2,5 g a 2% THC; óleo de canábis 0,25 g a 20% THC; MDMA e anfetamina, separadamente, 0,1 g. Para substâncias referidas a princípio ativo, o cálculo só pelo peso explicita a estimativa a 100% de pureza. Fonte: [mapa anexo à Portaria n.º 94/96](https://files.dre.pt/1s/1996/03/073b00/06110613.pdf).
+- **Perfil → Configurações de estupefacientes** permite adicionar, editar e remover substâncias, nome, fórmula, pressuposto e fonte. Alterações persistem no dispositivo por utilizador, separadas dos dados autoritativos e da cópia de consulta; não sincronizam entre dispositivos.
+- Fórmulas usam `g`, números, `+`, `-`, `*`, `/` e parênteses, com limites de tamanho e profundidade. Não é executado JavaScript. A aritmética racional compara com 10 antes da apresentação, sem erros de arredondamento binário. Zero divisores, pesos negativos e fórmulas inválidas são rejeitados. Uma configuração editada fica identificada como personalizada.
+- Testes: `cd frontend` e `npm run test:narcotics`. Não há novos endpoints nem alterações no MongoDB.
+
 ### Consulta imediata dos últimos dados
 
 - A app mantém uma cópia de consulta das respostas confirmadas da API: turnos, tipos, ciclos, eventos, gratificados, gratificações, ocorrências e fotografias, por utilizador e por consulta/período. A primeira utilização precisa de rede; nas seguintes, o último mês consultado e os dados disponíveis são restaurados antes da validação em segundo plano.

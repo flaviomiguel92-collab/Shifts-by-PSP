@@ -14,7 +14,7 @@ import { useTheme } from '../theme/themes';
 const TAB_CONFIG: Record<string, { icon: string; iconActive: string; label: string }> = {
   index:        { icon: 'calendar-outline',       iconActive: 'calendar',       label: 'Turnos' },
   gratificados: { icon: 'cash-outline',           iconActive: 'cash',           label: 'Gratificados' },
-  ocorrencias:  { icon: 'shield-outline',         iconActive: 'shield',         label: 'Ocorrências' },
+  patrulha:     { icon: 'shield-outline',         iconActive: 'shield',         label: 'Patrulha' },
   stats:        { icon: 'stats-chart-outline',    iconActive: 'stats-chart',    label: 'Painel' },
   profile:      { icon: 'person-outline',         iconActive: 'person',         label: 'Perfil' },
 };
@@ -100,11 +100,11 @@ export function CustomTabBar({ state, navigation }: any) {
           },
         ]}
       >
-        {state.routes.map((route: any, index: number) => (
+        {state.routes.filter((route: any) => TAB_CONFIG[route.name]).map((route: any) => (
           <TabItem
             key={route.key}
             route={route}
-            isFocused={state.index === index}
+            isFocused={state.routes[state.index]?.key === route.key}
             onPress={() => navigation.navigate(route.name)}
             isLight={isLight}
             inactiveColor={isLight ? t.textMuted : '#475569'}

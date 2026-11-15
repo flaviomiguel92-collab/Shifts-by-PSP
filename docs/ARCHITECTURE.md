@@ -160,6 +160,8 @@ Os stores-chave são:
 Este módulo centraliza o acesso à API e empacota os endpoints em funções de alto nível. A lógica de autenticação e integração segue o padrão de Authorization Bearer token com fallback em cookies conforme validado no frontend e backend.
 
 ### Screens e rotas
+As ferramentas de patrulha usam um stack próprio em `frontend/app/(tabs)/patrulha`. A rota antiga `ocorrencias` é mantida como redirecionamento. A calculadora autónoma reside em `patrulha/calculadora.tsx`; as configurações estão numa rota autenticada do stack principal, `configuracao-estupefacientes.tsx`, acessível a partir do Perfil. `utils/narcotics.ts` contém a avaliação matemática restrita; `store/narcoticsStore.ts` persiste apenas as definições por utilizador. Não existe ligação entre cálculos e ocorrências.
+
 - [frontend/app/_layout.tsx](frontend/app/_layout.tsx): bootstrap da app e validação inicial
 - [frontend/app/login.tsx](frontend/app/login.tsx)
 - [frontend/app/register.tsx](frontend/app/register.tsx)

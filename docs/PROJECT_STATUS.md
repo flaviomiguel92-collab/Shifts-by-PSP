@@ -14,6 +14,8 @@ As áreas mais consolidadas no código são:
 
 ## Funcionalidades confirmadas
 
+A aba Patrulha reúne Ocorrências e a calculadora autónoma de estupefacientes. A configuração de substâncias e fórmulas é local por utilizador e acessível a partir do Perfil. Os testes automáticos verificam aritmética exata, o exemplo do Excel fornecido, o limite de 10 dias, validação e persistência. O controlo automatizado do browser estava indisponível durante esta implementação; a validação visual interativa fica por confirmar. Não foram alteradas APIs ou documentos de ocorrências.
+
 ### Backend
 - Auth e sessão em [backend/routers/auth.py](backend/routers/auth.py)
 - Turnos em [backend/routers/shifts.py](backend/routers/shifts.py)

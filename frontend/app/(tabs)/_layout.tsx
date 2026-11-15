@@ -66,7 +66,8 @@ export default function TabLayout() {
       >
         <Tabs.Screen name="index" />
         <Tabs.Screen name="gratificados" />
-        <Tabs.Screen name="ocorrencias" />
+        <Tabs.Screen name="patrulha" />
+        <Tabs.Screen name="ocorrencias" options={{ href: null }} />
         <Tabs.Screen name="stats" />
         <Tabs.Screen name="profile" />
       </Tabs>

@@ -117,6 +117,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={authenticated}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="configuracao-estupefacientes" />
         </Stack.Protected>
         <Stack.Protected guard={!authenticated && !pending}>
           <Stack.Screen name="login" />

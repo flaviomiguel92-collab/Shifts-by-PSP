@@ -87,6 +87,8 @@ Foco: registo de auditoria.
 
 ## Modelo de domínio
 
+As configurações da calculadora de estupefacientes são preferências locais, guardadas sob `patrol_drugs_v1:<user_id>` através do utilitário de armazenamento existente. Incluem substâncias, fórmulas restritas e fontes; não contêm ocorrências ou pesos calculados. Não são criadas coleções ou migrações MongoDB e não são incluídas na cópia de respostas da API.
+
 ### Autenticação
 - [backend/models/auth.py](backend/models/auth.py)
 

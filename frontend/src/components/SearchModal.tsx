@@ -105,7 +105,7 @@ export function SearchModal() {
           title: o.classification || 'Ocorrência',
           subtitle: `${date}${o.location ? ' · ' + o.location : ''}`,
           meta: o.status || '',
-          tab: '/(tabs)/ocorrencias',
+          tab: '/(tabs)/patrulha/ocorrencias',
         });
       }
     });
