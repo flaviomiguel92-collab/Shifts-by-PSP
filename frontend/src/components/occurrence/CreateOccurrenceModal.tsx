@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiFetch } from '../../services/api';
+import { useDataStore } from '../../store/dataStore';
 import {
   Occurrence,
   getOccurrenceClassifications,
@@ -21,12 +21,12 @@ import { useTheme } from '../../theme/themes';
 
 interface Props {
   visible: boolean;
-  apiUrl: string;
   onClose: () => void;
+  onDismiss?: () => void;
   onCreated: (occurrence: Occurrence) => void;
 }
 
-export function CreateOccurrenceModal({ visible, apiUrl, onClose, onCreated }: Props) {
+export function CreateOccurrenceModal({ visible, onClose, onDismiss, onCreated }: Props) {
   const th = useTheme();
   const isLight = !th.isDark;
   const inputLight = isLight ? { color: th.textPrimary, backgroundColor: th.bg, borderColor: th.borderStrong } : null;
@@ -40,6 +40,8 @@ export function CreateOccurrenceModal({ visible, apiUrl, onClose, onCreated }: P
   const [savedClassifications, setSavedClassifications] = useState<string[]>([]);
   const [newClassification, setNewClassification] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitting = useRef(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -128,46 +130,46 @@ export function CreateOccurrenceModal({ visible, apiUrl, onClose, onCreated }: P
     setDescription('');
     setClassification('');
     setNewClassification('');
+    setError('');
   };
 
   const handleSubmit = async () => {
-    if (isSubmitting) return;
-    if (!location || !description || !classification) {
-      Alert.alert('Erro', 'Preencha todos os campos obrigatórios');
+    if (submitting.current) return;
+    const submittedClassification = newClassification.trim() || classification.trim();
+    if (!date.trim() || !location.trim() || !description.trim() || !submittedClassification) {
+      setError('Preencha a data, o local, a tipificação e a descrição.');
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
+    setError('');
     try {
-      const response = await apiFetch(`${apiUrl}/api/occurrences`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ date, time, location, description, classification }),
+      const newOcc = await useDataStore.getState().createOccurrence({
+        date: date.trim(), time: time.trim(), location: location.trim(),
+        description: description.trim(), classification: submittedClassification,
       });
-      if (response.ok) {
-        const newOcc: Occurrence = await response.json();
-        reset();
-        onCreated(newOcc);
-        onClose();
-      } else {
-        Alert.alert('Erro', 'Não foi possível criar a ocorrência');
+      if (!savedClassifications.includes(submittedClassification)) {
+        void syncClassifications([...savedClassifications, submittedClassification]).catch(() => {});
       }
-    } catch {
-      Alert.alert('Erro', 'Não foi possível criar a ocorrência');
+      reset();
+      onClose();
+      onCreated(newOcc);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível criar a ocorrência. Tente novamente.');
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onDismiss={onDismiss} onRequestClose={() => { if (!submitting.current) onClose(); }}>
       <View style={styles.overlay}>
         <View style={[styles.content, isLight && { backgroundColor: th.surfaceAlt }]}>
           <View style={styles.header}>
             <Text style={[styles.title, isLight && { color: th.textPrimary }]}>Nova Ocorrência</Text>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={onClose} disabled={isSubmitting} accessibilityLabel="Fechar nova ocorrência">
               <Ionicons name="close" size={24} color="#9CA3AF" />
             </TouchableOpacity>
           </View>
@@ -244,7 +246,8 @@ export function CreateOccurrenceModal({ visible, apiUrl, onClose, onCreated }: P
               numberOfLines={4}
             />
           </ScrollView>
-          <TouchableOpacity style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]} onPress={handleSubmit} disabled={isSubmitting}>
+          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          <TouchableOpacity style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]} onPress={handleSubmit} disabled={isSubmitting} accessibilityRole="button">
             <Text style={styles.submitBtnText}>{isSubmitting ? 'A criar...' : 'Criar Ocorrência'}</Text>
           </TouchableOpacity>
         </View>
@@ -345,5 +348,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#475569',
     opacity: 0.8,
   },
+  error: { color: '#EF4444', marginHorizontal: 20, marginTop: 12 },
   submitBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '500' },
 });

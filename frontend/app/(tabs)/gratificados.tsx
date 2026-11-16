@@ -1,10 +1,11 @@
-import React, { useMemo, useState, ReactNode } from 'react';
+import React, { useEffect, useMemo, useState, ReactNode } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, ScrollView,
   TouchableOpacity, Platform, TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDataStore, GratifiedEntry } from '../../src/store/dataStore';
+import { useAuthStore } from '../../src/store/authStore';
 import { formatCurrency, formatMonth } from '../../src/utils/helpers';
 import { getHolidaysMap } from '../../src/utils/holidays';
 import { GratifiedModal } from '../../src/components/GratifiedModal';
@@ -36,11 +37,27 @@ const cardStyle = StyleSheet.create({
 export default function GratificadosScreen() {
   const th = useTheme();
   const isLight = !th.isDark;
-  const { gratifiedEntries, currentMonth, setCurrentMonth, currentYear } = useDataStore();
+  const { gratifiedEntries, gratifiedEntriesByYear, fetchGratifiedYearEntries, currentMonth, setCurrentMonth } = useDataStore();
+  const authStatus = useAuthStore((state) => state.status);
+  const currentYear = currentMonth.slice(0, 4);
 
   const [showModal, setShowModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+  const [yearAttempt, setYearAttempt] = useState(0);
+  const [yearError, setYearError] = useState<{ year: string; message: string } | null>(null);
+  const annualError = yearError?.year === currentYear ? yearError.message : '';
+
+  useEffect(() => {
+    let active = true;
+    setYearError(null);
+    if (authStatus === 'authenticated') {
+      void fetchGratifiedYearEntries(currentYear).catch(() => {
+        if (active) setYearError({ year: currentYear, message: 'Não foi possível atualizar o resumo anual. Tente novamente.' });
+      });
+    }
+    return () => { active = false; };
+  }, [currentYear, authStatus, fetchGratifiedYearEntries, gratifiedEntries, yearAttempt]);
   const today = new Date().toISOString().slice(0, 10);
   const year = parseInt(today.slice(0, 4));
   const holidaysMap = useMemo(() => getHolidaysMap(year), [year]);
@@ -59,9 +76,10 @@ export default function GratificadosScreen() {
     monthEntries.reduce((sum: number, g: GratifiedEntry) => sum + Number(g?.value || 0), 0),
     [monthEntries]);
 
+  const hasYearData = Array.isArray(gratifiedEntriesByYear[currentYear]);
   const yearEntries = useMemo(() =>
-    (gratifiedEntries || []).filter((g: GratifiedEntry) => String(g?.date || '').startsWith(currentYear)),
-    [gratifiedEntries, currentYear]);
+    (gratifiedEntriesByYear[currentYear] || []).filter((g: GratifiedEntry) => String(g?.date || '').startsWith(`${currentYear}-`)),
+    [gratifiedEntriesByYear, currentYear]);
 
   const yearTotal = useMemo(() =>
     yearEntries.reduce((sum: number, g: GratifiedEntry) => sum + Number(g?.value || 0), 0),
@@ -100,7 +118,7 @@ export default function GratificadosScreen() {
         </View>
         <View style={styles.totalPill}>
           <Ionicons name="cash-outline" size={14} color="#10B981" />
-          <Text style={styles.totalPillText}>{formatCurrency(yearTotal)}</Text>
+          <Text style={styles.totalPillText}>{hasYearData ? formatCurrency(yearTotal) : '—'}</Text>
         </View>
       </View>
 
@@ -142,8 +160,11 @@ export default function GratificadosScreen() {
               onPress={async () => {
                 setIsExporting(true);
                 try {
+                  await fetchGratifiedYearEntries(currentYear);
+                  const entries = useDataStore.getState().gratifiedEntriesByYear[currentYear];
+                  if (!Array.isArray(entries)) throw new Error('Resumo anual indisponível.');
                   const { exportGratifiedToXLSX } = await import('../../src/utils/exportUtils');
-                  await exportGratifiedToXLSX(gratifiedEntries || [], currentYear);
+                  await exportGratifiedToXLSX(entries.filter((entry) => String(entry.date || '').startsWith(`${currentYear}-`)), currentYear);
                   toast.success('Excel exportado');
                 } catch {
                   toast.error('Erro ao exportar Excel');
@@ -222,21 +243,31 @@ export default function GratificadosScreen() {
             <View style={styles.kpiBox}>
               <Ionicons name="list-outline" size={18} color="#94A3B8" style={{ marginBottom: 6 }} />
               <Text style={[styles.kpiLabel, isLight && { color: th.textMuted }]}>Qtd. anual</Text>
-              <Text style={[styles.kpiValue, isLight && { color: th.textPrimary }]}>{yearEntries.length}</Text>
+              <Text style={[styles.kpiValue, isLight && { color: th.textPrimary }]}>{hasYearData ? yearEntries.length : '—'}</Text>
             </View>
             <View style={[styles.kpiDivider, isLight && { backgroundColor: th.border }]} />
             <View style={styles.kpiBox}>
               <Ionicons name="trending-up-outline" size={18} color="#10B981" style={{ marginBottom: 6 }} />
               <Text style={[styles.kpiLabel, isLight && { color: th.textMuted }]}>Total anual</Text>
-              <Text style={[styles.kpiValue, { color: '#10B981' }]}>{formatCurrency(yearTotal)}</Text>
+              <Text style={[styles.kpiValue, { color: '#10B981' }]}>{hasYearData ? formatCurrency(yearTotal) : '—'}</Text>
             </View>
           </View>
 
+          {!!annualError && <View style={styles.annualNotice}>
+            <Text accessibilityRole="alert" style={styles.annualError}>{annualError}</Text>
+            <TouchableOpacity onPress={() => setYearAttempt((attempt) => attempt + 1)} accessibilityRole="button">
+              <Text style={styles.retryText}>Tentar novamente</Text>
+            </TouchableOpacity>
+          </View>}
           <View style={{ marginTop: 16 }}>
-            {byMonth.length === 0 ? (
+            {!hasYearData ? (
+              <Text style={[styles.emptyText, isLight && { color: th.textMuted }]}>
+                {annualError ? 'Resumo anual indisponível.' : 'A carregar resumo anual…'}
+              </Text>
+            ) : byMonth.length === 0 ? (
               <View style={styles.emptyState}>
                 <Ionicons name="bar-chart-outline" size={24} color="#1E293B" />
-                <Text style={[styles.emptyText, isLight && { color: th.textMuted }]}>Sem gratificados no ano atual.</Text>
+                <Text style={[styles.emptyText, isLight && { color: th.textMuted }]}>Sem gratificados no ano selecionado.</Text>
               </View>
             ) : (
               byMonth.map((m, i) => {
@@ -280,6 +311,9 @@ export default function GratificadosScreen() {
 }
 
 const styles = StyleSheet.create({
+  annualNotice: { marginTop: 12, gap: 8 },
+  annualError: { color: '#EF4444', fontSize: 13 },
+  retryText: { color: '#60A5FA', fontSize: 13, fontWeight: '500' },
   root: { flex: 1, backgroundColor: '#050816' },
   pageHeader: {
     flexDirection: 'row',

@@ -9,7 +9,13 @@ if (!process.env.EXPO_PUBLIC_API_URL) {
 const API_ROOT = process.env.EXPO_PUBLIC_API_URL || '';
 const API_BASE_URL = API_ROOT + '/api';
 
-const cacheable = (key: string) => ['shifts', 'shift-types', 'cycles', 'events', 'gratifications', 'gratified-entries', 'occurrences', 'stats'].includes(cacheDomain(key));
+const isGratifiedYearPage = (key: string) => {
+  const [path, query] = key.split('?');
+  const params = new URLSearchParams(query);
+  return path === '/api/gratified-entries' && params.has('year') && params.has('page');
+};
+// Annual pages are cached together only after the complete query succeeds.
+const cacheable = (key: string) => !isGratifiedYearPage(key) && ['shifts', 'shift-types', 'cycles', 'events', 'gratifications', 'gratified-entries', 'occurrences', 'stats'].includes(cacheDomain(key));
 export const readCachedData = (path: string): unknown => dataCache.peek('/api/' + path);
 
 export const apiFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
@@ -18,7 +24,7 @@ export const apiFetch = async (url: string, init: RequestInit = {}): Promise<Res
   if (requestOwner && dataCache.owner && requestOwner !== dataCache.owner) {
     throw new Error('A sessão mudou noutra janela. Aguarde a atualização.');
   }
-  const canCache = !!requestOwner && requestOwner === dataCache.owner;
+  const canCache = init.cache !== 'no-store' && !!requestOwner && requestOwner === dataCache.owner;
   const key = url.startsWith(API_ROOT + '/') ? url.slice(API_ROOT.length) : '';
   const method = (init.method || 'GET').toUpperCase();
   const epoch = dataCache.epoch;
@@ -67,7 +73,7 @@ export const apiFetch = async (url: string, init: RequestInit = {}): Promise<Res
     // Remove every affected scope durably before returning mutation success.
     // Refresh confirmed server copies in the background, never replay snapshots.
     const paths = await dataCache.invalidate(key);
-    const scopes = [...new Set([...paths, '/api/' + cacheDomain(key)])];
+    const scopes = [...new Set([...paths, '/api/' + cacheDomain(key)])].filter((path) => !isGratifiedYearPage(path));
     void Promise.allSettled(scopes.map(async (path) => {
       if (await session.read() !== token || epoch !== dataCache.epoch) return;
       const fresh = await apiFetch(API_ROOT + path);
@@ -92,9 +98,17 @@ export const getOccurrence = async (id: string): Promise<Occurrence> => {
   return response.json();
 };
 
+const occurrenceMutationError = async (response: Response, fallback: string): Promise<Error> => {
+  const body = await response.json().catch(() => null);
+  const detail = body?.detail;
+  const message = typeof detail === 'string' ? detail
+    : Array.isArray(detail) ? detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join('; ') : '';
+  return new Error(message ? `${fallback}: ${message}` : `${fallback} (${response.status}). Tente novamente.`);
+};
+
 export const createOccurrence = async (data: Partial<Occurrence>): Promise<Occurrence> => {
   const response = await apiFetch(`${API_BASE_URL}/occurrences`, { method: 'POST', body: JSON.stringify(data) });
-  if (!response.ok) throw new Error(`Erro ao criar ocorrência: ${response.statusText}`);
+  if (!response.ok) throw await occurrenceMutationError(response, 'Não foi possível criar a ocorrência');
   return response.json();
 };
 
@@ -117,7 +131,7 @@ export const updateOccurrence = async (id: string, data: Partial<Occurrence>): P
 
 export const deleteOccurrence = async (id: string) => {
   const response = await apiFetch(`${API_BASE_URL}/occurrences/${id}`, { method: 'DELETE' });
-  if (!response.ok) throw new Error(`Erro ao eliminar ocorrência: ${response.statusText}`);
+  if (!response.ok) throw await occurrenceMutationError(response, 'Não foi possível eliminar a ocorrência');
   return response.json();
 };
 
@@ -353,6 +367,50 @@ export const getGratifiedEntries = async (month?: string): Promise<GratifiedEntr
   const response = await apiFetch(url, { method: 'GET' });
   if (!response.ok) throw new Error(`Failed to fetch gratified entries: ${response.statusText}`);
   return response.json();
+};
+
+const GRATIFIED_YEAR_PAGE_SIZE = 500;
+const gratifiedYearPage = (year: string, page: number) =>
+  `gratified-entries?year=${encodeURIComponent(year)}&per_page=${GRATIFIED_YEAR_PAGE_SIZE}&page=${page}`;
+
+export const readCachedGratifiedYearEntries = (year: string): GratifiedEntryApi[] | undefined => {
+  const entries: GratifiedEntryApi[] = [];
+  for (let page = 1; ; page++) {
+    const saved = readCachedData(gratifiedYearPage(year, page));
+    if (!Array.isArray(saved)) return undefined;
+    entries.push(...saved.filter((item) => String(item?.date || '').startsWith(`${year}-`)));
+    // A short final page proves the cached year is complete, including empty years.
+    if (saved.length < GRATIFIED_YEAR_PAGE_SIZE) return entries;
+  }
+};
+
+export const getGratifiedYearEntries = async (year: string): Promise<GratifiedEntryApi[]> => {
+  const token = await session.read();
+  const requestOwner = token ? await session.owner(token) : null;
+  const epoch = dataCache.epoch;
+  const generation = dataCache.generation('/api/gratified-entries');
+  const entries: GratifiedEntryApi[] = [];
+  const pages: { key: string; data: GratifiedEntryApi[] }[] = [];
+  for (let page = 1; ; page++) {
+    const response = await apiFetch(`${API_BASE_URL}/${gratifiedYearPage(year, page)}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Não foi possível carregar os gratificados do ano.');
+    const items: GratifiedEntryApi[] = await response.json();
+    if (epoch !== dataCache.epoch || generation !== dataCache.generation('/api/gratified-entries')) {
+      throw new Error('Os gratificados foram alterados durante o pedido. Tente novamente.');
+    }
+    if (!Array.isArray(items)) throw new Error('Resposta inválida ao carregar os gratificados do ano.');
+    entries.push(...items.filter((item) => String(item?.date || '').startsWith(`${year}-`)));
+    pages.push({ key: '/api/' + gratifiedYearPage(year, page), data: items });
+    if (items.length < GRATIFIED_YEAR_PAGE_SIZE) {
+      if (requestOwner && requestOwner === dataCache.owner) {
+        await dataCache.putPages(`/api/gratified-entries?year=${encodeURIComponent(year)}&`, pages, epoch, generation);
+      }
+      if (await session.read() !== token || epoch !== dataCache.epoch || generation !== dataCache.generation('/api/gratified-entries')) {
+        throw new Error('Os gratificados foram alterados durante o pedido. Tente novamente.');
+      }
+      return entries;
+    }
+  }
 };
 
 export const createGratifiedEntryApi = async (data: Omit<GratifiedEntryApi, 'id'>): Promise<GratifiedEntryApi> => {

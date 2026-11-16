@@ -8,6 +8,8 @@
     "test:cache": "node --test tests/cache.test.cjs",
     "test:photos": "node --test tests/photos.test.cjs",
     "test:session": "node --test tests/session.test.cjs",
+    "test:occurrences": "node --test tests/occurrences.test.cjs",
+    "test:gratified": "node --test tests/gratified-annual.test.cjs",
     "start": "expo start",
     "build": "expo export --platform web",
     "reset-project": "node ./scripts/reset-project.js",

@@ -90,6 +90,22 @@ export const dataCache = {
       await persist();
     });
   },
+  putPages(prefix: string, pages: { key: string; data: unknown }[], expectedEpoch = epoch, generation = generationFor(prefix)): Promise<void> {
+    return serialize(async () => {
+      if (!owner || epoch !== expectedEpoch || generation !== generationFor(prefix)) return;
+      const updatedAt = Date.now();
+      const incoming = pages.map((page) => ({ ...page, data: JSON.parse(JSON.stringify(page.data)), updatedAt }));
+      if (JSON.stringify(incoming).length * 2 > CACHE_LIMIT - 1024) {
+        useCacheStatus.setState({ error: 'Este conjunto de dados excede o limite da cópia local (25 MB).' });
+        return;
+      }
+      // Replace a complete paginated query in one operation, never page by page.
+      entries = [...entries.filter((entry) => !entry.key.startsWith(prefix)), ...incoming];
+      entries.sort((a, b) => a.updatedAt - b.updatedAt);
+      while (entries.length > MAX_ENTRIES || JSON.stringify({ version: 1, owner, entries }).length * 2 > CACHE_LIMIT) entries.shift();
+      await persist();
+    });
+  },
   invalidate(key: string): Promise<string[]> {
     const domain = cacheDomain(key);
     generations.set(domain, (generations.get(domain) || 0) + 1);

@@ -150,6 +150,76 @@ async def test_get_gratified_entries(http, user_a):
 
 
 @pytest.mark.asyncio
+async def test_gratified_entries_year_includes_all_months_and_isolates_users(http, user_a, user_b):
+    headers = auth(user_a["token"])
+    for date, value in [("2025-12-31", 900), ("2026-01-01", 10), ("2026-06-15", 20), ("2026-12-31", 30), ("2027-01-01", 800)]:
+        created = await http.post(
+            "/api/gratified-entries", headers=headers,
+            json={"date": date, "name": "Registo de teste", "value": value},
+        )
+        assert created.status_code == 200
+    created_b = await http.post(
+        "/api/gratified-entries", headers=auth(user_b["token"]),
+        json={"date": "2026-05-01", "name": "Outro utilizador", "value": 700},
+    )
+    assert created_b.status_code == 200
+
+    response = await http.get("/api/gratified-entries?year=2026", headers=headers)
+    assert response.status_code == 200
+    entries = response.json()
+    assert [entry["date"] for entry in entries] == ["2026-12-31", "2026-06-15", "2026-01-01"]
+    assert sum(entry["value"] for entry in entries) == 60
+    assert all(entry["user_id"] == user_a["user"]["user_id"] for entry in entries)
+    response_b = await http.get("/api/gratified-entries?year=2026", headers=auth(user_b["token"]))
+    assert [entry["id"] for entry in response_b.json()] == [created_b.json()["id"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("year", ["2026-01", "26", "202x", "2026.*"])
+async def test_gratified_entries_year_rejects_invalid_format(http, user_a, year):
+    response = await http.get("/api/gratified-entries", params={"year": year}, headers=auth(user_a["token"]))
+    assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_gratified_entries_month_takes_precedence_over_year(http, user_a):
+    headers = auth(user_a["token"])
+    for date in ["2026-01-01", "2026-06-15", "2027-06-15"]:
+        assert (await http.post(
+            "/api/gratified-entries", headers=headers,
+            json={"date": date, "name": "Registo de teste", "value": 10},
+        )).status_code == 200
+
+    response = await http.get("/api/gratified-entries?month=2026-06&year=2027", headers=headers)
+    assert response.status_code == 200
+    assert [entry["date"] for entry in response.json()] == ["2026-06-15"]
+
+
+@pytest.mark.asyncio
+async def test_gratified_entries_year_pagination_returns_every_entry_once(http, user_a, mock_db):
+    user_id = user_a["user"]["user_id"]
+    expected_ids = {f"annual-{index:04d}" for index in range(505)}
+    await mock_db.gratified_entries.insert_many([
+        {"id": entry_id, "user_id": user_id, "date": "2026-06-15", "name": "Teste", "value": 1}
+        for entry_id in sorted(expected_ids)
+    ] + [{"id": "outside-year", "user_id": user_id, "date": "2025-12-31", "name": "Teste", "value": 900}])
+
+    pages = []
+    for page in [1, 2, 3]:
+        response = await http.get(
+            "/api/gratified-entries", params={"year": "2026", "per_page": 500, "page": page},
+            headers=auth(user_a["token"]),
+        )
+        assert response.status_code == 200
+        pages.append(response.json())
+    assert [len(page) for page in pages] == [500, 5, 0]
+    combined = [entry for page in pages for entry in page]
+    assert len({entry["id"] for entry in combined}) == 505
+    assert {entry["id"] for entry in combined} == expected_ids
+    assert sum(entry["value"] for entry in combined) == 505
+
+
+@pytest.mark.asyncio
 async def test_delete_gratified_entry(http, user_a):
     create = await http.post(
         "/api/gratified-entries",

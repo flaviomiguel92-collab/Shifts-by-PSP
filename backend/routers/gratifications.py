@@ -80,6 +80,7 @@ async def delete_gratification(grat_id: str, user: User = Depends(get_current_us
 async def get_gratified_entries(
     request: Request,
     month: Optional[str] = None,
+    year: Optional[str] = None,
     page: int = 1,
     per_page: int = 100,
     user: User = Depends(get_current_user),
@@ -90,8 +91,11 @@ async def get_gratified_entries(
     if month:
         validate_month_format(month)
         query["date"] = {"$gte": f"{month}-01", "$lte": month_last_day(month)}
+    elif year:
+        validate_year_format(year)
+        query["date"] = {"$gte": f"{year}-01-01", "$lte": f"{year}-12-31"}
     skip = (page - 1) * per_page if page > 0 else 0
-    entries = await _db.db.gratified_entries.find(query, {"_id": 0}).sort("date", -1).skip(skip).limit(per_page).to_list(length=None)
+    entries = await _db.db.gratified_entries.find(query, {"_id": 0}).sort([("date", -1), ("id", 1)]).skip(skip).limit(per_page).to_list(length=None)
     return entries
 
 

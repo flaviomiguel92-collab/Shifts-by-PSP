@@ -45,9 +45,14 @@ export default function OcorrenciasScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [savingPhotos, setSavingPhotos] = useState(false);
   const activeOccurrence = useRef<string | null>(null);
+  const pendingCreatedOccurrence = useRef<Occurrence | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [selectedOccurrence, setSelectedOccurrence] = useState<Occurrence | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+  const [deleteError, setDeleteError] = useState('');
   const [showPersonModal, setShowPersonModal] = useState(false);
   const [personModalMode, setPersonModalMode] = useState<'create' | 'edit'>('create');
   const [editingPerson, setEditingPerson] = useState<Person | null>(null);
@@ -67,12 +72,17 @@ export default function OcorrenciasScreen() {
     setRefreshing(false);
   };
 
-  const handleOccurrenceCreated = async (newOcc: Occurrence) => {
-    setOccurrences(prev => [newOcc, ...prev]);
-    activeOccurrence.current = newOcc.id;
-    setSelectedOccurrence(newOcc);
-    setShowDetailModal(true);
-    await fetchOccurrences();
+  const handleOccurrenceCreated = (newOcc: Occurrence) => {
+    // iOS presents one native modal at a time; wait for the create sheet's
+    // dismissal event before presenting the newly created occurrence.
+    if (Platform.OS === 'ios') pendingCreatedOccurrence.current = newOcc;
+    else openOccurrence(newOcc);
+  };
+
+  const handleCreateDismissed = () => {
+    const created = pendingCreatedOccurrence.current;
+    pendingCreatedOccurrence.current = null;
+    if (created) openOccurrence(created);
   };
 
   const handlePersonAdded = async (updated: Partial<Occurrence> | Person) => {
@@ -134,57 +144,26 @@ export default function OcorrenciasScreen() {
   };
 
   const handleDelete = async () => {
-    if (!selectedOccurrence || savingPhotos) return;
+    if (!selectedOccurrence || savingPhotos || deletingRef.current || !confirmDelete) return;
 
     const occurrenceId = selectedOccurrence.id;
-
-    const executeDelete = async () => {
-      try {
-        await useDataStore.getState().deleteOccurrence(occurrenceId);
-        useDataStore.setState((state) => ({ occurrences: state.occurrences.filter((item) => item.id !== occurrenceId) }));
-        setEditingPerson(null);
-        setShowPersonModal(false);
-
-        // Atualiza imediatamente a lista local para refletir a remoção
-        setOccurrences(prev => prev.filter(occ => occ.id !== occurrenceId));
-
-        // Fecha o detalhe (retorna à lista de ocorrências)
-        setShowDetailModal(false);
-        activeOccurrence.current = null;
-        setSelectedOccurrence(null);
-
-        // Revalida dados no backend
-        await fetchOccurrences();
-      } catch (error) {
-        console.error('Delete occurrence error:', error);
-        Alert.alert('Erro', 'Não foi possível eliminar a ocorrência');
-      }
-    };
-
-    // No Web, Alert com múltiplos botões pode não executar callbacks como esperado
-    if (Platform.OS === 'web') {
-      const confirmed = typeof window !== 'undefined'
-        ? window.confirm('Tem a certeza que deseja eliminar esta ocorrência?')
-        : false;
-
-      if (confirmed) {
-        await executeDelete();
-      }
-      return;
+    deletingRef.current = true;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await useDataStore.getState().deleteOccurrence(occurrenceId);
+      setEditingPerson(null);
+      setShowPersonModal(false);
+      setConfirmDelete(false);
+      setShowDetailModal(false);
+      activeOccurrence.current = null;
+      setSelectedOccurrence(null);
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Não foi possível eliminar a ocorrência. Tente novamente.');
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
     }
-
-    Alert.alert(
-      'Eliminar Ocorrência',
-      'Tem a certeza que deseja eliminar esta ocorrência?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: executeDelete,
-        },
-      ]
-    );
   };
 
   // Generate PDF
@@ -315,7 +294,18 @@ export default function OcorrenciasScreen() {
   const openOccurrence = (occ: Occurrence) => {
     activeOccurrence.current = occ.id;
     setSelectedOccurrence(occ);
+    setConfirmDelete(false);
+    setDeleteError('');
     setShowDetailModal(true);
+  };
+
+  const closeOccurrence = () => {
+    if (deletingRef.current) return;
+    activeOccurrence.current = null;
+    setSelectedOccurrence(null);
+    setConfirmDelete(false);
+    setDeleteError('');
+    setShowDetailModal(false);
   };
 
   const getAllPersons = (occ: Occurrence): (Person & { roleLabel: string })[] => {
@@ -390,20 +380,16 @@ export default function OcorrenciasScreen() {
 
       <CreateOccurrenceModal
         visible={showCreateModal}
-        apiUrl={API_URL}
         onClose={() => setShowCreateModal(false)}
+        onDismiss={handleCreateDismissed}
         onCreated={handleOccurrenceCreated}
       />
 
       {/* Detail Modal */}
-      <Modal visible={showDetailModal} animationType="slide">
+      <Modal visible={showDetailModal} animationType="slide" onRequestClose={closeOccurrence}>
         <SafeAreaView style={[styles.detailContainer, isLight && { backgroundColor: th.bg }]}>
           <View style={[styles.detailHeader, isLight && { backgroundColor: th.bgAlt, borderBottomColor: th.border }]}>
-            <TouchableOpacity onPress={() => {
-              activeOccurrence.current = null;
-              setSelectedOccurrence(null);
-              setShowDetailModal(false);
-            }}>
+            <TouchableOpacity onPress={closeOccurrence} disabled={deleting} accessibilityLabel="Fechar ocorrência">
               <Ionicons name="arrow-back" size={24} color={isLight ? th.textPrimary : '#FFFFFF'} />
             </TouchableOpacity>
             <Text style={[styles.detailTitle, isLight && { color: th.textPrimary }]}>Boletim</Text>
@@ -411,14 +397,28 @@ export default function OcorrenciasScreen() {
               <TouchableOpacity onPress={generatePDF} style={styles.pdfBtn}>
                 <Ionicons name="document" size={20} color="#FFFFFF" />
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleDelete} disabled={savingPhotos}>
+              <TouchableOpacity onPress={() => { setConfirmDelete(true); setDeleteError(''); }} disabled={savingPhotos || deleting} accessibilityRole="button" accessibilityLabel="Eliminar ocorrência">
                 <Ionicons name="trash-outline" size={24} color="#EF4444" />
               </TouchableOpacity>
             </View>
           </View>
 
+          {confirmDelete && <View style={[styles.deleteConfirmation, isLight && { backgroundColor: th.surface }]}>
+            <Text style={[styles.confirmationText, isLight && { color: th.textPrimary }]}>Eliminar esta ocorrência?</Text>
+            <Text style={[styles.confirmationText, isLight && { color: th.textSecondary }]}>As pessoas e fotografias associadas também serão eliminadas.</Text>
+            <View style={styles.headerActions}>
+              <TouchableOpacity onPress={() => { setConfirmDelete(false); setDeleteError(''); }} disabled={deleting} style={styles.confirmationButton} accessibilityRole="button">
+                <Text style={styles.confirmationText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleDelete} disabled={deleting || savingPhotos} style={[styles.confirmationButton, styles.deleteButton]} accessibilityRole="button">
+                <Text style={styles.confirmationText}>{deleting ? 'A eliminar...' : 'Eliminar ocorrência'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>}
+          {!!deleteError && <Text accessibilityRole="alert" style={styles.deleteError}>{deleteError}</Text>}
+
           {selectedOccurrence && (
-            <ScrollView style={styles.detailBody}>
+            <ScrollView style={styles.detailBody} pointerEvents={deleting ? 'none' : 'auto'}>
               {/* PDF Button */}
               <TouchableOpacity style={styles.generatePdfBtn} onPress={generatePDF}>
                 <Ionicons name="document-text" size={20} color="#FFFFFF" />
@@ -555,6 +555,11 @@ export default function OcorrenciasScreen() {
 }
 
 const styles = StyleSheet.create({
+  deleteConfirmation: { padding: 16, gap: 12, backgroundColor: '#1E293B' },
+  confirmationText: { color: '#F1F5F9' },
+  confirmationButton: { padding: 12, borderRadius: 8, backgroundColor: '#475569' },
+  deleteButton: { backgroundColor: '#B91C1C' },
+  deleteError: { color: '#EF4444', padding: 16 },
   container: {
     flex: 1,
     backgroundColor: '#050816',

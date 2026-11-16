@@ -10,6 +10,8 @@ A navegação de Patrulha envolve `app/(tabs)/_layout.tsx`, `components/TabBar.t
 
 A cópia de consulta local liga `services/session.ts`, `services/dataCache.ts`, `utils/cacheStorage.ts`, `services/api.ts`, `store/authStore.ts`, `store/dataStore.ts` e os ecrãs de calendário/ocorrências. Alterações futuras devem validar dono da sessão, invalidação após eliminações/resets, respostas vazias, períodos distintos, respostas atrasadas, limites de espaço e limpeza de fotografias/PII. Uma sessão revogada remotamente só pode ter a cópia removida depois de o dispositivo conhecer a revogação pela rede.
 
+O resumo anual de Gratificados usa `gratifiedEntriesByYear`, separado de `gratifiedEntries` mensal. A API aceita `year` e mantém paginação e isolamento por `user_id`; o cliente publica o ano apenas após obter todas as páginas e rejeita leituras atravessadas por uma mutação ou mudança de sessão. Alterações neste fluxo devem validar vários meses/anos, paginação, cópia incompleta, exportação e limpeza/atualização do mapa anual nos resets, logout e mutações.
+
 ### 1. Autenticação e sessão
 Ficheiros centrais:
 - [backend/auth/dependencies.py](backend/auth/dependencies.py)

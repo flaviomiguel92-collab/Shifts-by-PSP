@@ -187,6 +187,8 @@ O layout usa rotas protegidas e um ecrã de recuperação (`frontend/app/session
 
 No arranque, o auth store restaura apenas a cópia do dono da sessão antes de abrir as rotas principais. O calendário e as ocorrências usam o mesmo dataStore restaurado. A API volta a pedir dados ao servidor, guarda respostas válidas e preserva a cópia anterior em falhas temporárias. Após mutações confirmadas, as consultas do domínio e as estatísticas são invalidadas antes de devolver sucesso; as consultas afetadas são recarregadas sem reenviar snapshots. Gerações por domínio e por sessão impedem que respostas anteriores a uma alteração ou logout voltem a preencher a cópia.
 
+O ecrã Gratificados mantém os registos anuais em `gratifiedEntriesByYear`, separados da coleção mensal do calendário. O cliente consulta todas as páginas de `gratified-entries?year=YYYY` e só publica e guarda o conjunto completo; páginas anuais não são repostas individualmente pela atualização automática da cache. O ano apresentado acompanha o mês selecionado, e a coleção anual é limpa ou atualizada com a sessão, resets e mutações confirmadas.
+
 Limites: 25 MB estimados, 60 consultas e 30 dias. Uma cópia indisponível, danificada ou cheia degrada para funcionamento pela rede. A cópia é de consulta e não substitui autenticação nem permite sincronizar edições offline. As preferências `local-only` continuam separadas e a cópia nunca é utilizada como backup autoritativo.
 
 1. O store master [frontend/src/store/dataStore.ts](frontend/src/store/dataStore.ts) separa coleções locais e server-backed.

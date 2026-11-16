@@ -85,6 +85,7 @@ interface DataStore {
   gratifiedConfig: GratifiedConfig;
   gratifiedTemplates: GratifiedTemplate[];
   gratifiedEntries: GratifiedEntry[];
+  gratifiedEntriesByYear: Record<string, GratifiedEntry[]>;
   currentMonth: string;
   currentYear: string;
 
@@ -141,6 +142,7 @@ interface DataStore {
   upsertGratifiedTemplate: (template: GratifiedTemplate) => Promise<void>;
   deleteGratifiedTemplate: (name: string) => Promise<void>;
   fetchGratifiedEntries: (month?: string) => Promise<void>;
+  fetchGratifiedYearEntries: (year: string) => Promise<void>;
   createGratifiedEntry: (entry: Omit<GratifiedEntry, 'id'>) => Promise<void>;
   deleteGratifiedEntry: (id: string) => Promise<void>;
 }
@@ -174,6 +176,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   gratifiedConfig: DEFAULT_GRATIFIED_CONFIG,
   gratifiedTemplates: [],
   gratifiedEntries: [],
+  gratifiedEntriesByYear: {},
   currentMonth: getCurrentMonth(),
   currentYear: getCurrentYear(),
 
@@ -181,11 +184,12 @@ export const useDataStore = create<DataStore>((set, get) => ({
   setCurrentYear: (year) => set({ currentYear: year }),
 
   clearSyncedCollections: () =>
-    set({ shifts: [], shiftTypes: [], gratifications: [], occurrences: [], cycles: [], events: [], gratifiedEntries: [] }),
+    set({ shifts: [], shiftTypes: [], gratifications: [], occurrences: [], cycles: [], events: [], gratifiedEntries: [], gratifiedEntriesByYear: {} }),
 
   hydrateCache: () => {
     const lastScope = dataCache.keys().filter((key) => /^\/api\/shifts\?month=\d{4}-\d{2}$/.test(key)).slice(-1)[0];
     const month = lastScope?.split('month=')[1] || get().currentMonth;
+    const annualEntries = api.readCachedGratifiedYearEntries(month.slice(0, 4));
     const read = (path: string, fallback?: string): unknown[] => {
       const value = api.readCachedData(path);
       if (Array.isArray(value)) return value;
@@ -197,6 +201,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       shiftTypes: read('shift-types') as ShiftTypeConfig[],
       cycles: read('cycles') as Cycle[], events: read(`events?month=${month}`, 'events') as CalendarEvent[],
       gratifiedEntries: read(`gratified-entries?month=${month}`, 'gratified-entries') as GratifiedEntry[],
+      gratifiedEntriesByYear: annualEntries ? { [month.slice(0, 4)]: annualEntries as unknown as GratifiedEntry[] } : {},
       gratifications: read(`gratifications?month=${month}&year=${month.slice(0, 4)}`) as Gratification[],
       occurrences: read('occurrences') as Occurrence[],
     });
@@ -355,6 +360,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifiedConfig: { ...DEFAULT_GRATIFIED_CONFIG },
       gratifiedTemplates: [],
       gratifiedEntries: [],
+      gratifiedEntriesByYear: {},
     });
   },
 
@@ -370,6 +376,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifications: [],
       gratifiedTemplates: [],
       gratifiedEntries: [],
+      gratifiedEntriesByYear: {},
       gratifiedConfig: { ...DEFAULT_GRATIFIED_CONFIG },
     });
     await get().saveData();
@@ -388,6 +395,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifiedConfig: payload.gratifiedConfig ? { ...get().gratifiedConfig, ...(payload.gratifiedConfig as GratifiedConfig) } : get().gratifiedConfig,
       gratifiedTemplates: Array.isArray(payload.gratifiedTemplates) ? payload.gratifiedTemplates as GratifiedTemplate[] : get().gratifiedTemplates,
       gratifiedEntries: Array.isArray(payload.gratifiedEntries) ? payload.gratifiedEntries as GratifiedEntry[] : get().gratifiedEntries,
+      gratifiedEntriesByYear: {},
       shifts: Array.isArray(payload.shifts) ? payload.shifts as Shift[] : get().shifts,
       gratifications: Array.isArray(payload.gratifications) ? payload.gratifications as Gratification[] : get().gratifications,
     });
@@ -614,13 +622,36 @@ export const useDataStore = create<DataStore>((set, get) => ({
     }
   },
 
+  fetchGratifiedYearEntries: async (year) => {
+    const saved = api.readCachedGratifiedYearEntries(year);
+    if (saved) set((state) => ({ gratifiedEntriesByYear: {
+      ...state.gratifiedEntriesByYear, [year]: saved as unknown as GratifiedEntry[],
+    } }));
+    // Publish the annual slice only after every page succeeds.
+    const entries = await api.getGratifiedYearEntries(year);
+    set((state) => ({ gratifiedEntriesByYear: {
+      ...state.gratifiedEntriesByYear, [year]: entries as unknown as GratifiedEntry[],
+    } }));
+  },
+
   createGratifiedEntry: async (entry) => {
     const created = await api.createGratifiedEntryApi(entry as Parameters<typeof api.createGratifiedEntryApi>[0]);
-    set((state) => ({ gratifiedEntries: [created as unknown as GratifiedEntry, ...state.gratifiedEntries] }));
+    const year = created.date.slice(0, 4);
+    set((state) => ({
+      gratifiedEntries: [created as unknown as GratifiedEntry, ...state.gratifiedEntries],
+      gratifiedEntriesByYear: state.gratifiedEntriesByYear[year] ? {
+        ...state.gratifiedEntriesByYear,
+        [year]: [created as unknown as GratifiedEntry, ...state.gratifiedEntriesByYear[year]],
+      } : state.gratifiedEntriesByYear,
+    }));
   },
 
   deleteGratifiedEntry: async (id) => {
     await api.deleteGratifiedEntryApi(id);
-    set((state) => ({ gratifiedEntries: state.gratifiedEntries.filter((item) => item.id !== id) }));
+    set((state) => ({
+      gratifiedEntries: state.gratifiedEntries.filter((item) => item.id !== id),
+      gratifiedEntriesByYear: Object.fromEntries(Object.entries(state.gratifiedEntriesByYear)
+        .map(([year, entries]) => [year, entries.filter((item) => item.id !== id)])),
+    }));
   },
 }));

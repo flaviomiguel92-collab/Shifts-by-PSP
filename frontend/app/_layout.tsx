@@ -16,9 +16,7 @@ export default function RootLayout() {
   const status = useAuthStore((s) => s.status);
   const checking = useAuthStore((s) => s.isLoading);
   const error = useAuthStore((s) => s.sessionError);
-  const cachedAt = useCacheStatus((s) => s.lastUpdated);
   const cacheError = useCacheStatus((s) => s.error);
-  const [loadingData, setLoadingData] = useState(false);
   const [dataAttempt, setDataAttempt] = useState(0);
   const retryAttempt = useRef(0);
 
@@ -74,20 +72,15 @@ export default function RootLayout() {
     if (!authenticated || !token || status !== 'authenticated') return;
     let cancelled = false;
     const load = async () => {
-      setLoadingData(true);
       const data = useDataStore.getState();
-      try {
-        // Local preferences are loaded without replacing the scoped server copy.
-        await data.loadData();
-        if (cancelled) return;
-        await Promise.allSettled([
-          data.fetchShiftTypes(), data.fetchCycles(), data.fetchGratifiedEntries(), data.fetchEvents(),
-          data.fetchShifts(data.currentMonth), data.fetchGratifications(data.currentMonth, data.currentYear),
-          data.fetchOccurrences(),
-        ]);
-      } finally {
-        if (!cancelled) setLoadingData(false);
-      }
+      // Local preferences are loaded without replacing the scoped server copy.
+      await data.loadData();
+      if (cancelled) return;
+      await Promise.allSettled([
+        data.fetchShiftTypes(), data.fetchCycles(), data.fetchGratifiedEntries(), data.fetchEvents(),
+        data.fetchShifts(data.currentMonth), data.fetchGratifications(data.currentMonth, data.currentYear),
+        data.fetchOccurrences(),
+      ]);
     };
     void load().catch(() => {});
     return () => { cancelled = true; };
@@ -109,10 +102,6 @@ export default function RootLayout() {
           <Text style={styles.text}>{error} {checking ? 'A verificar…' : 'Tentar novamente'}</Text>
         </Pressable>
       )}
-      {authenticated && (cachedAt || loadingData) && <Text style={styles.notice}>
-        {cachedAt ? `Última atualização: ${new Date(cachedAt).toLocaleString('pt-PT')}. ` : ''}
-        {loadingData || status !== 'authenticated' ? 'A sincronizar. Consulta dos dados guardados disponível.' : 'Dados guardados no dispositivo.'}
-      </Text>}
       {authenticated && cacheError && <Text style={styles.notice}>{cacheError}</Text>}
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={authenticated}>

@@ -53,6 +53,127 @@ function runtime({ disk = { value: null }, userId = 'user-a', fetch = async () =
 }
 const shift = { id: 'shift-1', user_id: 'user-a', date: '2026-11-10', shift_type: 'Diurno' };
 
+const annualPage = (year, page) => `/api/gratified-entries?year=${year}&per_page=500&page=${page}`;
+test('annual gratified entries include every page and restore separately from the calendar month', async () => {
+  const entries = Array.from({ length: 573 }, (_, i) => ({ id: `entry-${i}`, date: i % 2 ? '2026-01-01' : '2026-11-01', value: 10 }));
+  const requests = [];
+  const a = runtime({ fetch: async (url) => {
+    const query = new URL(url).searchParams;
+    assert.equal(query.get('year'), '2026');
+    assert.equal(query.get('per_page'), '500');
+    const page = Number(query.get('page'));
+    requests.push(page);
+    return json(entries.slice((page - 1) * 500, page * 500));
+  } });
+  await a.cache.activate('user-a');
+  await a.data.getState().fetchGratifiedYearEntries('2026');
+  assert.deepEqual(requests, [1, 2]);
+  assert.equal(a.data.getState().gratifiedEntriesByYear['2026'].length, 573);
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026').length, 573);
+  await a.cache.put('/api/gratified-entries?month=2026-11', [entries[0]]);
+  a.data.getState().hydrateCache();
+  assert.equal(a.data.getState().gratifiedEntries.length, 1);
+  assert.equal(a.data.getState().gratifiedEntriesByYear['2026'].length, 573);
+  a.data.getState().clearSyncedCollections();
+  assert.equal(Object.keys(a.data.getState().gratifiedEntriesByYear).length, 0);
+});
+
+test('monthly and incomplete annual caches are never treated as a complete year', async () => {
+  const a = runtime();
+  await a.cache.activate('user-a');
+  const firstPage = Array.from({ length: 500 }, (_, i) => ({ id: `entry-${i}`, date: '2026-11-01', value: 1 }));
+  await a.cache.put('/api/gratified-entries?month=2026-11', firstPage);
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026'), undefined);
+  await a.cache.put(annualPage('2026', 1), firstPage);
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026'), undefined);
+  await a.cache.put(annualPage('2026', 2), []);
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026').length, 500);
+});
+
+test('annual reads exclude other years even when an older server ignores the year filter', async () => {
+  const a = runtime({ fetch: async () => json([
+    { id: 'prior-year', date: '2025-12-31', value: 900 },
+    { id: 'selected-year', date: '2026-01-01', value: 10 },
+    { id: 'next-year', date: '2027-01-01', value: 800 },
+  ]) });
+  await a.cache.activate('user-a');
+  const entries = await a.api.getGratifiedYearEntries('2026');
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].id, 'selected-year');
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026').length, 1);
+});
+
+test('a failed later annual page preserves the last complete year in the store', async () => {
+  const a = runtime({ fetch: async (url) => new URL(url).searchParams.get('page') === '1'
+    ? json(Array.from({ length: 500 }, (_, i) => ({ id: `entry-${i}`, date: '2026-01-01', value: 1 })))
+    : json({}, 503) });
+  await a.cache.activate('user-a');
+  a.data.setState({ gratifiedEntriesByYear: { '2026': [{ id: 'confirmed', value: 42 }] } });
+  await assert.rejects(a.data.getState().fetchGratifiedYearEntries('2026'));
+  assert.equal(a.data.getState().gratifiedEntriesByYear['2026'][0].id, 'confirmed');
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026'), undefined);
+});
+
+test('a failed annual refresh preserves the complete cached year instead of mixing page versions', async () => {
+  const previous = Array.from({ length: 505 }, (_, i) => ({ id: `old-${i}`, date: '2026-01-01', value: 1 }));
+  const a = runtime({ fetch: async (url) => new URL(url).searchParams.get('page') === '1'
+    ? json(Array.from({ length: 500 }, (_, i) => ({ id: `new-${i}`, date: '2026-01-01', value: 10 })))
+    : json({}, 503) });
+  await a.cache.activate('user-a');
+  await a.cache.put(annualPage('2026', 1), previous.slice(0, 500));
+  await a.cache.put(annualPage('2026', 2), previous.slice(500));
+  await assert.rejects(a.data.getState().fetchGratifiedYearEntries('2026'));
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026').reduce((sum, entry) => sum + entry.value, 0), 505);
+  assert.equal(a.data.getState().gratifiedEntriesByYear['2026'][0].id, 'old-0');
+});
+
+test('a mutation during annual pagination prevents a mixed or stale annual result', async () => {
+  const started = deferred(); const laterPage = deferred();
+  const a = runtime({ fetch: async (url, init) => {
+    if (init.method === 'DELETE') return json({ message: 'deleted' });
+    const query = new URL(url).searchParams;
+    if (query.get('page') === '1') return json(Array.from({ length: 500 }, (_, i) => ({ id: `entry-${i}`, date: '2026-01-01', value: 1 })));
+    if (query.get('page') === '2') { started.resolve(); return laterPage.promise; }
+    return json([]);
+  } });
+  await a.cache.activate('user-a');
+  const request = a.api.getGratifiedYearEntries('2026');
+  const rejected = assert.rejects(request, /alterad/);
+  await started.promise;
+  await a.api.deleteGratifiedEntryApi('entry-0');
+  laterPage.resolve(json([]));
+  await rejected;
+});
+
+test('logout while committing an annual copy cannot publish that year to the store', async () => {
+  const a = runtime({ fetch: async () => json([{ id: 'private', date: '2026-01-01', value: 10 }]) });
+  await a.cache.activate('user-a');
+  const started = deferred(); const commit = deferred();
+  const putPages = a.cache.putPages.bind(a.cache);
+  a.cache.putPages = async (...args) => { started.resolve(); await commit.promise; return putPages(...args); };
+  const request = a.data.getState().fetchGratifiedYearEntries('2026');
+  const rejected = assert.rejects(request, /alterad/);
+  await started.promise;
+  await a.auth.getState().logout();
+  commit.resolve();
+  await rejected;
+  assert.equal(Object.keys(a.data.getState().gratifiedEntriesByYear).length, 0);
+  assert.equal(a.cache.peek(annualPage('2026', 1)), undefined);
+});
+
+test('mutation background refresh cannot repopulate annual pages individually', async () => {
+  const requests = [];
+  const a = runtime({ fetch: async (url) => { requests.push(url); return json([]); } });
+  await a.cache.activate('user-a');
+  await a.cache.putPages('/api/gratified-entries?year=2026&', [{
+    key: annualPage('2026', 1), data: [{ id: 'entry-1', date: '2026-01-01', value: 10 }],
+  }]);
+  await a.api.deleteGratifiedEntryApi('entry-1');
+  await new Promise(setImmediate);
+  assert.ok(requests.every((url) => !url.includes('year=')));
+  assert.equal(a.api.readCachedGratifiedYearEntries('2026'), undefined);
+});
+
 test('a new app restores scoped data and photographs before the server responds', async () => {
   const disk = { value: null };
   const old = runtime({ disk });
@@ -113,6 +234,22 @@ test('successful deletion removes all cached scopes before returning to the UI',
   assert.equal(a.cache.peek('/api/occurrences'), undefined);
   assert.equal(a.cache.peek('/api/occurrences/occ-1'), undefined);
   assert.equal(a.disk.value, null);
+});
+
+test('occurrence validation errors expose the reason without the submitted input', async () => {
+  const a = runtime({ fetch: async () => json({ detail: [{ msg: 'Data inválida', input: 'private-value' }] }, 422) });
+  await assert.rejects(a.api.createOccurrence({ date: 'invalid' }), (error) => {
+    assert.match(error.message, /Data inválida/);
+    assert.ok(!error.message.includes('private-value'));
+    return true;
+  });
+});
+
+test('occurrence deletion exposes server errors and handles responses without JSON', async () => {
+  const missing = runtime({ fetch: async () => json({ detail: 'Occurrence not found' }, 404) });
+  await assert.rejects(missing.api.deleteOccurrence('missing'), /Occurrence not found/);
+  const unavailable = runtime({ fetch: async () => new Response('Unavailable', { status: 503 }) });
+  await assert.rejects(unavailable.api.deleteOccurrence('occ-1'), /503/);
 });
 test('an authoritative empty response replaces the last populated copy', async () => {
   const a = runtime({ fetch: async () => json([]) });

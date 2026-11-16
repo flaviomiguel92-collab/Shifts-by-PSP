@@ -3,6 +3,7 @@
 ### Patrulha e calculadora de estupefacientes
 
 - A aba **Patrulha** agrupa ferramentas independentes: **Ocorrências** e **Calculadora de estupefacientes**. A rota antiga de ocorrências redireciona para a nova página; os registos e APIs não mudam.
+- A criação de ocorrências usa o store e a API comuns. Uma tipificação escrita pode ser submetida diretamente, sem tocar primeiro em **Adicionar**. Campos obrigatórios em falta e falhas de gravação aparecem no formulário, mantendo os valores para nova tentativa. A eliminação é confirmada dentro do boletim, na web e nos dispositivos nativos; a lista só muda após confirmação do servidor.
 - A calculadora é autónoma, sem associação ou histórico em ocorrências. Apresenta as substâncias configuradas, campos de gramas e o total automático de dias/doses médias diárias. Aceita vírgula ou ponto decimal. Pesos iniciam a zero e não são persistidos.
 - A regra solicitada pelo utilizador apresenta «Consumo» até 10 dias, inclusive, e «Tráfico» acima de 10. A interface identifica expressamente estes rótulos como indicador quantitativo estimado e assinala que a apreciação depende também dos restantes factos. Sem peso ou com entradas inválidas não apresenta conclusão.
 - Referências iniciais: heroína 0,1 g; cocaína em cloridrato 0,2 g; haxixe 0,5 g a 10% THC; liamba 2,5 g a 2% THC; óleo de canábis 0,25 g a 20% THC; MDMA e anfetamina, separadamente, 0,1 g. Para substâncias referidas a princípio ativo, o cálculo só pelo peso explicita a estimativa a 100% de pureza. Fonte: [mapa anexo à Portaria n.º 94/96](https://files.dre.pt/1s/1996/03/073b00/06110613.pdf).
@@ -13,7 +14,7 @@
 ### Consulta imediata dos últimos dados
 
 - A app mantém uma cópia de consulta das respostas confirmadas da API: turnos, tipos, ciclos, eventos, gratificados, gratificações, ocorrências e fotografias, por utilizador e por consulta/período. A primeira utilização precisa de rede; nas seguintes, o último mês consultado e os dados disponíveis são restaurados antes da validação em segundo plano.
-- O calendário mantém os dados visíveis durante a sincronização. A interface apresenta a última atualização da cópia; períodos nunca consultados e dados alterados noutro dispositivo continuam a precisar de sincronização.
+- O calendário mantém os dados visíveis durante a sincronização. A data da última atualização é mantida internamente para gerir a cópia, sem aviso permanente na interface; períodos nunca consultados e dados alterados noutro dispositivo continuam a precisar de sincronização.
 - A cópia é limitada a 25 MB estimados e 60 consultas, com validade máxima de 30 dias. Consultas antigas são removidas para libertar espaço; conjuntos demasiado grandes são omitidos com aviso. Não se usa localStorage para fotografias: na web usa-se IndexedDB, em dispositivos nativos um ficheiro no diretório privado da aplicação.
 - Ocorrências e pessoas podem conter dados sensíveis: esta opção mantém uma cópia no dispositivo, protegida pelo acesso ao dispositivo/perfil do navegador. Não acrescenta encriptação local independente. É eliminada ao terminar sessão, trocar de conta, eliminar a conta ou receber `401`. A revogação remota só é conhecida quando existe ligação ao servidor.
 - Alterações confirmadas invalidam primeiro as cópias afetadas e voltam a obtê-las do servidor em segundo plano. Não existe envio automático dos dados guardados, nem fila de alterações offline. Uma resposta vazia é autoritativa; tipos de turno antigos guardados não são recriados no servidor.
@@ -126,6 +127,7 @@
 - O estado de gratificados é tipado e separado em coleções locais e server-backed.
 - Há diferenciação entre configurações locais e entradas vindas do backend.
 - Existem operações de reset e limpeza dedicadas dentro do store.
+- Em **Gratificados**, o **Total anual**, a quantidade, o gráfico e o Excel usam todos os registos do ano do mês selecionado, obtidos por `year` e por todas as páginas da API. Esta coleção anual é separada da lista mensal do calendário; respostas mensais ou páginas incompletas não são usadas como total anual. Criações e eliminações confirmadas atualizam também o ano carregado. Enquanto o ano ainda não está disponível, apresenta-se `—`, com mensagem e nova tentativa se o pedido falhar.
 
 ## 5. Ocorrências
 

@@ -14,6 +14,10 @@ As áreas mais consolidadas no código são:
 
 ## Funcionalidades confirmadas
 
+O Total anual de Gratificados usa todos os meses do ano selecionado, com coleção separada do mês do calendário e leitura de todas as páginas. Os testes cobrem a soma anual, mudança de ano, exportação, criação/eliminação, mais de 500 registos, isolamento e falhas durante carregamento/cache; não foi feita validação visual num dispositivo real neste ajuste.
+
+Os fluxos de criação e eliminação em Patrulha → Ocorrências têm testes dos handlers reais e do store (`npm run test:occurrences`), incluindo tipificação escrita diretamente, erros visíveis, confirmação na app e proteção contra pedidos repetidos. O aviso permanente da última atualização foi removido. Os testes do backend de ocorrências e isolamento passaram com MongoDB local isolado; a validação visual interativa no Chrome continua por confirmar, porque o controlo do navegador estava indisponível.
+
 A aba Patrulha reúne Ocorrências e a calculadora autónoma de estupefacientes. A configuração de substâncias e fórmulas é local por utilizador e acessível a partir do Perfil. Os testes automáticos verificam aritmética exata, o exemplo do Excel fornecido, o limite de 10 dias, validação e persistência. O controlo automatizado do browser estava indisponível durante esta implementação; a validação visual interativa fica por confirmar. Não foram alteradas APIs ou documentos de ocorrências.
 
 ### Backend
