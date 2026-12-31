@@ -139,8 +139,11 @@ export default function CalendarScreen() {
     deleteEvent,
     deleteGratifiedEntry,
     notes,
+    deleteNote,
     compensatories,
     hourBankEntries,
+    deleteHourBankEntry,
+    deleteCompensatory,
     currentMonth,
     setCurrentMonth,
   } = useDataStore();
@@ -765,6 +768,16 @@ export default function CalendarScreen() {
       setEditingEvent(ev);
       setDetailItem(null);
       setShowEventForm(true);
+    } else if (detailItem.kind === 'note') {
+      setDetailItem(null);
+      const n = (notes || []).find((n) => n.id === detailItem.id);
+      if (n) router.push({ pathname: '/notas' as any, params: { editId: n.id } });
+    } else if (detailItem.kind === 'hour_bank') {
+      setDetailItem(null);
+      router.push({ pathname: '/banco-horas' as any, params: { date: detailItem.time || '' } });
+    } else if (detailItem.kind === 'compensatory') {
+      setDetailItem(null);
+      router.push({ pathname: '/banco-horas' as any });
     }
   };
 
@@ -780,12 +793,21 @@ export default function CalendarScreen() {
       } else if (kind === 'event') {
         await deleteEvent(id);
         toast.success('Evento eliminado');
+      } else if (kind === 'note') {
+        await deleteNote(id);
+        toast.success('Nota eliminada');
+      } else if (kind === 'hour_bank') {
+        await deleteHourBankEntry(id);
+        toast.success('Horas eliminadas');
+      } else if (kind === 'compensatory') {
+        await deleteCompensatory(id);
+        toast.success('Compensatória cancelada');
       } else {
         await deleteGratifiedEntry(id);
         toast.success('Gratificado eliminado');
       }
-    } catch {
-      toast.error('Não foi possível remover');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível remover');
     }
   };
 
@@ -1077,46 +1099,77 @@ export default function CalendarScreen() {
         onOpenItem={handleOpenItem}
       />
 
-      {/* Generic detail sheet (shift / event / grat) */}
+      {/* Generic detail sheet (shift / event / grat / note / hour_bank / compensatory) */}
       <DetailSheet
         visible={!!detailItem}
         accentColor={detailItem?.color || '#374151'}
         iconName={detailItem?.iconName || 'ellipse-outline'}
         kindLabel={
-          detailItem?.kind === 'shift'
-            ? 'Detalhe do turno'
-            : detailItem?.kind === 'event'
-            ? 'Detalhe do evento'
-            : detailItem?.kind === 'note'
-            ? 'Detalhe da nota'
-            : detailItem?.kind === 'hour_bank'
-            ? 'Banco de horas'
-            : detailItem?.kind === 'compensatory'
-            ? 'Compensatória'
+          detailItem?.kind === 'shift' ? 'Detalhe do turno'
+            : detailItem?.kind === 'event' ? 'Detalhe do evento'
+            : detailItem?.kind === 'note' ? 'Detalhe da nota'
+            : detailItem?.kind === 'hour_bank' ? 'Banco de horas'
+            : detailItem?.kind === 'compensatory' ? 'Compensatória'
             : 'Detalhe do gratificado'
         }
         title={detailItem?.title || ''}
         subtitle={detailItem?.time}
-        rows={[]}
+        rows={(() => {
+          if (!detailItem) return [];
+          if (detailItem.kind === 'hour_bank') {
+            const entry = hourBankEntries.find(e => e.id === detailItem.id);
+            if (!entry) return [];
+            const rows = [{ label: 'Data', value: entry.date }, { label: 'Horas', value: `${Math.floor(Math.abs(entry.minutes) / 60)}h${Math.abs(entry.minutes) % 60 > 0 ? String(Math.abs(entry.minutes) % 60).padStart(2, '0') : ''}` }, { label: 'Motivo', value: entry.reason }];
+            if (entry.observations) rows.push({ label: 'Observações', value: entry.observations });
+            return rows;
+          }
+          if (detailItem.kind === 'compensatory') {
+            const comp = compensatories.find(c => c.id === detailItem.id);
+            if (!comp) return [];
+            return [
+              { label: 'Data', value: comp.date },
+              { label: 'Horas', value: `${Math.floor(comp.minutes / 60)}h${comp.minutes % 60 > 0 ? String(comp.minutes % 60).padStart(2, '0') : ''}` },
+              { label: 'Tipo', value: comp.is_full ? 'Integral' : 'Parcial' },
+            ];
+          }
+          if (detailItem.kind === 'note') {
+            const n = (notes || []).find(n => n.id === detailItem.id);
+            if (!n) return [];
+            const rows = [];
+            if (n.title) rows.push({ label: 'Título', value: n.title });
+            rows.push({ label: 'Conteúdo', value: n.content.slice(0, 120) });
+            if (n.date) rows.push({ label: 'Data', value: n.date });
+            return rows;
+          }
+          return [];
+        })()}
         note={
-          detailItem?.kind === 'shift'
-            ? 'Remove apenas a aplicação deste dia. O turno continua na lista de turnos.'
-            : detailItem?.kind === 'grat'
-            ? 'Valor calculado automaticamente pela app com base nas horas.'
+          detailItem?.kind === 'shift' ? 'Remove apenas a aplicação deste dia. O turno continua na lista de turnos.'
+            : detailItem?.kind === 'grat' ? 'Valor calculado automaticamente pela app com base nas horas.'
+            : detailItem?.kind === 'hour_bank' ? 'A eliminação de horas é registada no histórico de auditoria.'
+            : undefined
+        }
+        editLabel={
+          detailItem?.kind === 'note' ? 'Editar nota'
+            : detailItem?.kind === 'hour_bank' ? 'Editar horas'
+            : detailItem?.kind === 'compensatory' ? 'Editar compensatória'
+            : detailItem?.kind === 'event' ? 'Editar evento'
             : undefined
         }
         removeLabel={
-          detailItem?.kind === 'shift'
-            ? 'Retirar turno deste dia'
-            : detailItem?.kind === 'event'
-            ? 'Eliminar evento'
+          detailItem?.kind === 'shift' ? 'Retirar turno deste dia'
+            : detailItem?.kind === 'event' ? 'Eliminar evento'
+            : detailItem?.kind === 'note' ? 'Eliminar nota'
+            : detailItem?.kind === 'hour_bank' ? 'Eliminar horas'
+            : detailItem?.kind === 'compensatory' ? 'Cancelar compensatória'
             : 'Eliminar gratificado'
         }
         confirmMessage={
-          detailItem?.kind === 'shift'
-            ? 'Retirar o turno deste dia?'
-            : detailItem?.kind === 'event'
-            ? 'Eliminar este evento?'
+          detailItem?.kind === 'shift' ? 'Retirar o turno deste dia?'
+            : detailItem?.kind === 'event' ? 'Eliminar este evento?'
+            : detailItem?.kind === 'note' ? 'Eliminar esta nota?'
+            : detailItem?.kind === 'hour_bank' ? 'Eliminar estas horas do banco?'
+            : detailItem?.kind === 'compensatory' ? 'Cancelar esta compensatória? As horas serão devolvidas ao banco.'
             : 'Eliminar este gratificado?'
         }
         onClose={() => setDetailItem(null)}

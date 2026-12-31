@@ -112,18 +112,21 @@ export default function NotasScreen() {
   const th = useTheme();
   const isLight = !th.isDark;
   const { notes, createNote, updateNote, deleteNote } = useDataStore();
-  const params = useLocalSearchParams<{ date?: string }>();
+  const params = useLocalSearchParams<{ date?: string; editId?: string }>();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Note | null>(null);
   const [creating, setCreating] = useState(false);
   const [prefillDate, setPrefillDate] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    if (params.date) {
+    if (params.editId) {
+      const n = (notes || []).find(n => n.id === params.editId);
+      if (n) setEditing(n);
+    } else if (params.date) {
       setPrefillDate(params.date);
       setCreating(true);
     }
-  }, [params.date]);
+  }, [params.date, params.editId, notes]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

@@ -20,12 +20,13 @@ interface DetailSheetProps {
   visible: boolean;
   accentColor: string;
   iconName: keyof typeof Ionicons.glyphMap;
-  kindLabel: string; // "Detalhe do turno" | "Detalhe do evento" | "Detalhe do gratificado"
+  kindLabel: string;
   title: string;
   subtitle?: string;
   rows: DetailRow[];
   note?: string;
-  removeLabel: string; // "Retirar turno deste dia" | "Eliminar evento" | "Eliminar gratificado"
+  editLabel?: string;
+  removeLabel: string;
   confirmMessage: string;
   onClose: () => void;
   onEdit?: () => void;
@@ -41,6 +42,7 @@ export function DetailSheet({
   subtitle,
   rows,
   note,
+  editLabel,
   removeLabel,
   confirmMessage,
   onClose,
@@ -94,7 +96,7 @@ export function DetailSheet({
           <View style={styles.actions}>
             {onEdit && (
               <TouchableOpacity style={[styles.editBtn, isLight && { backgroundColor: t.borderStrong }]} onPress={onEdit} activeOpacity={0.8}>
-                <Text style={[styles.editText, isLight && { color: t.textPrimary }]}>Editar</Text>
+                <Text style={[styles.editText, isLight && { color: t.textPrimary }]}>{editLabel || 'Editar'}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity

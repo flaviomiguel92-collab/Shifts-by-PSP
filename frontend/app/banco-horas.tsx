@@ -291,6 +291,86 @@ function CompCard({ comp, isLight, th, onDelete }: { comp: Compensatory; isLight
   );
 }
 
+function formatAuditEntry(a: any): { label: string; description: string; icon: keyof typeof Ionicons.glyphMap; color: string } {
+  const op = String(a.operation || '');
+  const balBefore = fmtMin(a.balance_before ?? 0);
+  const balAfter = fmtMin(a.balance_after ?? 0);
+  const sDate = a.service_date || '';
+  const fDate = sDate ? sDate.split('-').reverse().join('/') : '';
+
+  if (op === 'create_credit') {
+    const mins = a.new_data?.minutes ?? 0;
+    const reason = a.new_data?.reason || '';
+    return {
+      label: 'Horas adicionadas',
+      description: `Foram adicionadas ${fmtMin(mins)}${fDate ? ` referentes ao serviço de ${fDate}` : ''}.${reason ? `\nMotivo: ${reason}.` : ''}\nSaldo: ${balBefore} → ${balAfter}.`,
+      icon: 'add-circle-outline',
+      color: '#10B981',
+    };
+  }
+  if (op === 'create_compensatory') {
+    const mins = a.new_data?.minutes ?? 0;
+    return {
+      label: 'Compensatória marcada',
+      description: `Foram descontadas ${fmtMin(mins)} pela marcação de uma folga compensatória${fDate ? ` para o dia ${fDate}` : ''}.\nSaldo: ${balBefore} → ${balAfter}.`,
+      icon: 'calendar-outline',
+      color: '#A78BFA',
+    };
+  }
+  if (op === 'create_initial_balance') {
+    const mins = a.new_data?.minutes ?? 0;
+    return {
+      label: 'Saldo inicial',
+      description: `Foi registado um saldo inicial de ${fmtMin(mins)}.`,
+      icon: 'flag-outline',
+      color: '#3B82F6',
+    };
+  }
+  if (op === 'update_entry') {
+    const oldMins = a.old_data?.minutes;
+    const newMins = a.new_data?.minutes;
+    return {
+      label: 'Registo alterado',
+      description: `As horas${fDate ? ` referentes ao dia ${fDate}` : ''} foram alteradas${oldMins != null && newMins != null ? ` de ${fmtMin(oldMins)} para ${fmtMin(newMins)}` : ''}.\nSaldo: ${balBefore} → ${balAfter}.`,
+      icon: 'create-outline',
+      color: '#F59E0B',
+    };
+  }
+  if (op === 'delete_entry') {
+    const mins = a.old_data?.minutes ?? 0;
+    const reason = a.old_data?.reason || '';
+    return {
+      label: 'Horas eliminadas',
+      description: `Foram eliminadas ${fmtMin(mins)}${fDate ? ` referentes ao serviço de ${fDate}` : ''}.${reason ? `\nMotivo original: ${reason}.` : ''}\nSaldo: ${balBefore} → ${balAfter}.`,
+      icon: 'trash-outline',
+      color: '#EF4444',
+    };
+  }
+  if (op === 'delete_compensatory') {
+    const mins = a.old_data?.minutes ?? 0;
+    return {
+      label: 'Compensatória cancelada',
+      description: `Foram devolvidas ${fmtMin(mins)} ao banco pelo cancelamento da compensatória${fDate ? ` de ${fDate}` : ''}.\nSaldo: ${balBefore} → ${balAfter}.`,
+      icon: 'close-circle-outline',
+      color: '#EC4899',
+    };
+  }
+  if (op === 'update_compensatory') {
+    return {
+      label: 'Compensatória alterada',
+      description: `A compensatória${fDate ? ` de ${fDate}` : ''} foi alterada.\nSaldo: ${balBefore} → ${balAfter}.`,
+      icon: 'create-outline',
+      color: '#F59E0B',
+    };
+  }
+  return {
+    label: op.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()),
+    description: `Saldo: ${balBefore} → ${balAfter}.`,
+    icon: 'document-text-outline',
+    color: '#94A3B8',
+  };
+}
+
 type TabKey = 'movements' | 'compensatories' | 'audit';
 
 export default function BancoHorasScreen() {
@@ -413,22 +493,22 @@ export default function BancoHorasScreen() {
 
       {tab === 'audit' && (
         audit.length > 0 ? (
-          audit.map((a: any) => (
-            <View key={a.id} style={[s.auditCard, isLight && { backgroundColor: th.surface, borderColor: th.borderStrong }]}>
-              <View style={s.entryHeader}>
-                <Ionicons name="document-text-outline" size={14} color={isLight ? th.textMuted : '#6B7280'} />
-                <Text style={[s.auditOp, { color: isLight ? th.textPrimary : '#E2E8F0' }]}>{a.operation}</Text>
-                <Text style={[s.auditTs, { color: isLight ? th.textMuted : '#6B7280' }]}>
-                  {a.timestamp ? new Date(a.timestamp).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
-                </Text>
+          audit.map((a: any) => {
+            const fmt = formatAuditEntry(a);
+            return (
+              <View key={a.id} style={[s.auditCard, isLight && { backgroundColor: th.surface, borderColor: th.borderStrong }, { borderLeftWidth: 3, borderLeftColor: fmt.color }]}>
+                <View style={s.entryHeader}>
+                  <Ionicons name={fmt.icon} size={16} color={fmt.color} />
+                  <Text style={[s.auditOp, { color: isLight ? th.textPrimary : '#E2E8F0' }]}>{fmt.label}</Text>
+                  <Text style={[s.auditTs, { color: isLight ? th.textMuted : '#6B7280' }]}>
+                    {a.timestamp ? new Date(a.timestamp).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                  </Text>
+                </View>
+                <Text style={[s.auditDesc, { color: isLight ? th.textSecondary : '#CBD5E1' }]}>{fmt.description}</Text>
+                {a.correction_reason && <Text style={[s.entryObs, { color: '#F59E0B' }]}>{a.correction_reason}</Text>}
               </View>
-              {a.service_date && <Text style={[s.entryObs, { color: isLight ? th.textMuted : '#6B7280' }]}>Data: {a.service_date}</Text>}
-              <Text style={[s.entryObs, { color: isLight ? th.textMuted : '#6B7280' }]}>
-                Saldo: {fmtMin(a.balance_before)} → {fmtMin(a.balance_after)}
-              </Text>
-              {a.correction_reason && <Text style={[s.entryObs, { color: '#F59E0B' }]}>{a.correction_reason}</Text>}
-            </View>
-          ))
+            );
+          })
         ) : (
           <Text style={[s.empty, { color: isLight ? th.textMuted : '#6B7280' }]}>Sem histórico de alterações</Text>
         )
@@ -501,8 +581,9 @@ const s = StyleSheet.create({
     backgroundColor: '#111827', borderRadius: 12, padding: 12,
     borderWidth: 0.5, borderColor: 'rgba(148,163,184,0.18)', marginBottom: 6,
   },
-  auditOp: { fontSize: 13, fontWeight: '500', flex: 1 },
+  auditOp: { fontSize: 13, fontWeight: '600', flex: 1 },
   auditTs: { fontSize: 10 },
+  auditDesc: { fontSize: 12, lineHeight: 18, marginTop: 4 },
   empty: { textAlign: 'center', paddingVertical: 24, fontSize: 13 },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.7)' },
   formContainer: {

@@ -31,7 +31,7 @@ class HourBankEntry(BaseModel):
 class HourBankEntryCreate(BaseModel):
     date: str
     movement_type: MovementType
-    minutes: int = Field(..., gt=0, le=1440)
+    minutes: int = Field(..., gt=0)
     reason: str = Field(..., min_length=1, max_length=300)
     observations: Optional[str] = Field(None, max_length=1000)
 
@@ -45,7 +45,7 @@ class HourBankEntryCreate(BaseModel):
 
 class HourBankEntryUpdate(BaseModel):
     date: Optional[str] = None
-    minutes: Optional[int] = Field(None, gt=0, le=1440)
+    minutes: Optional[int] = Field(None, gt=0)
     reason: Optional[str] = Field(None, min_length=1, max_length=300)
     observations: Optional[str] = Field(None, max_length=1000)
 
@@ -75,7 +75,7 @@ class Compensatory(BaseModel):
 
 class CompensatoryCreate(BaseModel):
     date: str
-    minutes: int = Field(..., gt=0, le=1440)
+    minutes: int = Field(..., gt=0)
     is_full: bool = True
     original_shift_type: Optional[str] = None
     original_start_time: Optional[str] = None
@@ -92,7 +92,7 @@ class CompensatoryCreate(BaseModel):
 
 
 class CompensatoryUpdate(BaseModel):
-    minutes: Optional[int] = Field(None, gt=0, le=1440)
+    minutes: Optional[int] = Field(None, gt=0)
     is_full: Optional[bool] = None
     work_start_time: Optional[str] = None
     work_end_time: Optional[str] = None
