@@ -117,6 +117,9 @@ async def lifespan(app):
         await _ensure_index(db.gratified_entries, [("user_id", 1), ("date", 1)])
         await _ensure_index(db.events, [("user_id", 1), ("date", 1)])
         await _ensure_index(db.notes, [("user_id", 1), ("date", 1)])
+        await _ensure_index(db.hour_bank_entries, [("user_id", 1), ("date", 1)])
+        await _ensure_index(db.compensatories, [("user_id", 1), ("date", 1)], unique=True)
+        await _ensure_index(db.hour_bank_audit, [("user_id", 1), ("timestamp", -1)])
         await _ensure_index(db.audit_logs, [("user_id", 1), ("ts", -1)])
     else:
         # --- Normal startup: idempotent, never drops anything ---
@@ -130,6 +133,9 @@ async def lifespan(app):
         await _ensure_index_safe(db.gratified_entries, [("user_id", 1), ("date", 1)])
         await _ensure_index_safe(db.events, [("user_id", 1), ("date", 1)])
         await _ensure_index_safe(db.notes, [("user_id", 1), ("date", 1)])
+        await _ensure_index_safe(db.hour_bank_entries, [("user_id", 1), ("date", 1)])
+        await _ensure_index_safe(db.compensatories, [("user_id", 1), ("date", 1)], unique=True)
+        await _ensure_index_safe(db.hour_bank_audit, [("user_id", 1), ("timestamp", -1)])
         await _ensure_index_safe(db.audit_logs, [("user_id", 1), ("ts", -1)])
     yield
     client.close()

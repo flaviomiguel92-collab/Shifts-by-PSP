@@ -19,7 +19,7 @@ import { useRouter } from 'expo-router';
 import { useDataStore, Cycle, GratifiedEntry } from '../../src/store/dataStore';
 import { readCachedData } from '../../src/services/api';
 import { useCacheStatus } from '../../src/services/dataCache';
-import { Shift, CalendarEvent, ShiftTypeConfig, Note } from '../../src/types';
+import { Shift, CalendarEvent, ShiftTypeConfig, Note, Compensatory, HourBankEntry } from '../../src/types';
 import {
   formatMonth,
   getCalendarDays,
@@ -139,6 +139,8 @@ export default function CalendarScreen() {
     deleteEvent,
     deleteGratifiedEntry,
     notes,
+    compensatories,
+    hourBankEntries,
     currentMonth,
     setCurrentMonth,
   } = useDataStore();
@@ -283,6 +285,26 @@ export default function CalendarScreen() {
     });
     return map;
   }, [notes]);
+
+  const compensatoriesByDateMap = useMemo(() => {
+    const map = new Map<string, Compensatory[]>();
+    (compensatories || []).forEach((c) => {
+      if (!c.date) return;
+      if (!map.has(c.date)) map.set(c.date, []);
+      map.get(c.date)?.push(c);
+    });
+    return map;
+  }, [compensatories]);
+
+  const hourBankByDateMap = useMemo(() => {
+    const map = new Map<string, HourBankEntry[]>();
+    (hourBankEntries || []).forEach((e) => {
+      if (!e.date) return;
+      if (!map.has(e.date)) map.set(e.date, []);
+      map.get(e.date)?.push(e);
+    });
+    return map;
+  }, [hourBankEntries]);
 
   const shiftsMap = useMemo(() => {
     const map = new Map<string, Shift>();
@@ -699,6 +721,32 @@ export default function CalendarScreen() {
         title: n.title || n.content.slice(0, 40),
       });
     });
+    (hourBankByDateMap.get(popupDay) || []).forEach((e) => {
+      if (e.minutes > 0) {
+        const h = Math.floor(e.minutes / 60);
+        const m = e.minutes % 60;
+        out.push({
+          id: e.id,
+          kind: 'hour_bank',
+          iconName: 'time',
+          color: '#0D9488',
+          title: `+${h}h${m > 0 ? String(m).padStart(2, '0') : ''}`,
+          trailing: e.reason,
+        });
+      }
+    });
+    (compensatoriesByDateMap.get(popupDay) || []).forEach((c) => {
+      const h = Math.floor(c.minutes / 60);
+      const m = c.minutes % 60;
+      out.push({
+        id: c.id,
+        kind: 'compensatory',
+        iconName: 'calendar',
+        color: '#A78BFA',
+        title: 'Compensatória',
+        trailing: `${h}h${m > 0 ? String(m).padStart(2, '0') : ''}`,
+      });
+    });
     return out;
   })();
 
@@ -771,6 +819,13 @@ export default function CalendarScreen() {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={[styles.searchBtn, isLight && { backgroundColor: 'rgba(15,23,42,0.04)', borderColor: t.border }]}
+            onPress={() => router.push('/banco-horas' as any)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="time-outline" size={20} color={isLight ? t.textMuted : '#94A3B8'} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.searchBtn, isLight && { backgroundColor: 'rgba(15,23,42,0.04)', borderColor: t.border }]}
             onPress={() => search.open()}
             activeOpacity={0.85}
           >
@@ -834,9 +889,9 @@ export default function CalendarScreen() {
         <View style={styles.summaryContainer}>
           <Text style={[styles.sectionEyebrow, isLight && { color: t.textMuted }]}>Resumo mensal</Text>
           {isGridTheme ? (
-            <GridSummary shifts={shifts} shiftTypes={shiftTypes} month={currentMonth} />
+            <GridSummary shifts={shifts} shiftTypes={shiftTypes} month={currentMonth} compensatories={compensatories} />
           ) : (
-            <ShiftsSummary shifts={shifts} shiftTypes={shiftTypes} month={currentMonth} />
+            <ShiftsSummary shifts={shifts} shiftTypes={shiftTypes} month={currentMonth} compensatories={compensatories} />
           )}
         </View>
 
@@ -869,6 +924,14 @@ export default function CalendarScreen() {
               <Ionicons name="document-text-outline" size={11} color="#FBBF24" />
               <Text style={[styles.legendLabel, isLight && { color: t.textMuted }]}>Nota</Text>
             </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, { backgroundColor: '#A78BFA' }]} />
+              <Text style={[styles.legendLabel, isLight && { color: t.textMuted }]}>Comp.</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <Ionicons name="time-outline" size={11} color="#0D9488" />
+              <Text style={[styles.legendLabel, isLight && { color: t.textMuted }]}>B.Horas</Text>
+            </View>
           </View>
 
           <CalendarGrid
@@ -881,6 +944,8 @@ export default function CalendarScreen() {
             gratifiedByDateMap={gratifiedByDateMap}
             eventsByDateMap={eventsByDateMap}
             notesByDateMap={notesByDateMap}
+            compensatoriesByDateMap={compensatoriesByDateMap}
+            hourBankByDateMap={hourBankByDateMap}
             editMode={editMode}
             selectedDates={selectedDates}
             cycleStartDate={cycleStartDate}
@@ -1003,6 +1068,12 @@ export default function CalendarScreen() {
           }
           setPopupDay(null);
         }}
+        onAddHourBank={() => {
+          if (popupDay) {
+            router.push({ pathname: '/banco-horas' as any, params: { date: popupDay } });
+          }
+          setPopupDay(null);
+        }}
         onOpenItem={handleOpenItem}
       />
 
@@ -1018,6 +1089,10 @@ export default function CalendarScreen() {
             ? 'Detalhe do evento'
             : detailItem?.kind === 'note'
             ? 'Detalhe da nota'
+            : detailItem?.kind === 'hour_bank'
+            ? 'Banco de horas'
+            : detailItem?.kind === 'compensatory'
+            ? 'Compensatória'
             : 'Detalhe do gratificado'
         }
         title={detailItem?.title || ''}
@@ -1149,6 +1224,11 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#94A3B8',
     fontWeight: '500',
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   customHeader: {
     flexDirection: 'row',

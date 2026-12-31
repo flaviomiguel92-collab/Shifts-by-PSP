@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
-import { Shift } from '../../types';
+import { Shift, Compensatory } from '../../types';
 import { resolveShiftColor } from '../../utils/helpers';
 import { useTheme } from '../../theme/themes';
 
@@ -8,6 +8,7 @@ interface GridSummaryProps {
   shifts: Shift[];
   shiftTypes: { id: string; name: string; color?: string }[];
   month: string; // YYYY-MM
+  compensatories?: Compensatory[];
 }
 
 /**
@@ -15,7 +16,7 @@ interface GridSummaryProps {
  * also documents the € (gratificado) and Evento markers used in the grid.
  * Reuses the exact same data/colours as the classic ShiftsSummary.
  */
-export const GridSummary: React.FC<GridSummaryProps> = ({ shifts, shiftTypes, month }) => {
+export const GridSummary: React.FC<GridSummaryProps> = ({ shifts, shiftTypes, month, compensatories }) => {
   const { width } = useWindowDimensions();
   const compact = width < 420;
   const t = useTheme();
@@ -53,6 +54,14 @@ export const GridSummary: React.FC<GridSummaryProps> = ({ shifts, shiftTypes, mo
     return map;
   }, [shifts, month]);
 
+  const compCount = useMemo(() => {
+    const [year, monthNum] = month.split('-').map(Number);
+    return (compensatories || []).filter((c: Compensatory) => {
+      const d = new Date(String(c.date || ''));
+      return d.getFullYear() === year && d.getMonth() + 1 === monthNum;
+    }).length;
+  }, [compensatories, month]);
+
   return (
     <View>
       <View style={[styles.cards, { gap: compact ? 8 : 10 }]}>
@@ -76,6 +85,12 @@ export const GridSummary: React.FC<GridSummaryProps> = ({ shifts, shiftTypes, mo
             </View>
           ))
         )}
+        {compCount > 0 && (
+          <View style={[styles.card, { borderColor: '#8B5CF666', backgroundColor: isLight ? '#8B5CF61F' : '#8B5CF614' }]}>
+            <Text style={[styles.cardValue, { color: '#8B5CF6' }]}>{compCount}</Text>
+            <Text style={[styles.cardLabel, { color: t.textMuted }]} numberOfLines={1}>COMP.</Text>
+          </View>
+        )}
       </View>
 
       <View style={[styles.legend, { borderTopColor: t.border }]}>
@@ -94,6 +109,10 @@ export const GridSummary: React.FC<GridSummaryProps> = ({ shifts, shiftTypes, mo
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, { backgroundColor: '#34D399' }]} />
           <Text style={[styles.legendLabel, { color: t.textSecondary }]}>Evento</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: '#8B5CF6' }]} />
+          <Text style={[styles.legendLabel, { color: t.textSecondary }]}>Comp.</Text>
         </View>
       </View>
     </View>

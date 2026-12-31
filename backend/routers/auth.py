@@ -182,6 +182,9 @@ async def delete_account(request: Request, user: User = Depends(require_header_a
             "shift_types",
             "events",
             "notes",
+            "hour_bank_entries",
+            "compensatories",
+            "hour_bank_audit",
         ):
             await _db.db[coll].delete_many({"user_id": user.user_id})
         await _db.db.user_sessions.delete_many({"user_id": user.user_id})

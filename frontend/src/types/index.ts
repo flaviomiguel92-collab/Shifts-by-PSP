@@ -55,6 +55,58 @@ export interface Note {
   updated_at?: string;
 }
 
+export type HourBankMovementType = 'credit' | 'compensatory' | 'initial_balance' | 'correction';
+
+export interface HourBankEntry {
+  id: string;
+  user_id: string;
+  date: string;
+  movement_type: HourBankMovementType;
+  minutes: number;
+  reason: string;
+  observations?: string;
+  balance_after: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Compensatory {
+  id: string;
+  user_id: string;
+  date: string;
+  minutes: number;
+  is_full: boolean;
+  original_shift_type?: string;
+  original_start_time?: string;
+  original_end_time?: string;
+  work_start_time?: string;
+  work_end_time?: string;
+  hour_bank_entry_id?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface HourBankBalance {
+  balance_minutes: number;
+  total_credited: number;
+  total_used: number;
+  compensatory_count: number;
+}
+
+export interface HourBankAuditEntry {
+  id: string;
+  user_id: string;
+  operation: string;
+  entry_id?: string;
+  service_date?: string;
+  old_data?: Record<string, unknown>;
+  new_data?: Record<string, unknown>;
+  balance_before: number;
+  balance_after: number;
+  correction_reason?: string;
+  timestamp: string;
+}
+
 export type GratificationType = 'hora_extra' | 'gratificacao' | 'premio';
 
 export interface Gratification {

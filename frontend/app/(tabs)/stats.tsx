@@ -37,7 +37,7 @@ function GlassCard({ children, style }: any) {
 export default function StatsScreen() {
   const th = useTheme();
   const isLight = !th.isDark;
-  const { gratifiedEntries, shifts, shiftTypes, currentMonth, setCurrentMonth } = useDataStore() as any;
+  const { gratifiedEntries, shifts, shiftTypes, currentMonth, setCurrentMonth, compensatories, hourBankEntries } = useDataStore() as any;
 
   const statsYear = currentMonth.slice(0, 4);
 
@@ -186,6 +186,32 @@ export default function StatsScreen() {
     selectedMonthItems.forEach((g: any) => { total += shiftDurationMins(g) / 60; });
     return Math.round(total);
   }, [selectedMonthItems]);
+
+  // ── Compensatórias & Banco de Horas KPIs ─────────────────────
+  const monthCompensatories = useMemo(() =>
+    (compensatories || []).filter((c: any) => String(c.date || '').startsWith(currentMonth)),
+    [compensatories, currentMonth]);
+
+  const compFullDates = useMemo(() => {
+    const dates = new Set<string>();
+    monthCompensatories.forEach((c: any) => { if (c.is_full) dates.add(c.date); });
+    return dates;
+  }, [monthCompensatories]);
+
+  const compCount = monthCompensatories.length;
+  const compMinutesUsed = useMemo(() =>
+    monthCompensatories.reduce((sum: number, c: any) => sum + (c.minutes || 0), 0),
+    [monthCompensatories]);
+
+  const monthHBEntries = useMemo(() =>
+    (hourBankEntries || []).filter((e: any) => String(e.date || '').startsWith(currentMonth)),
+    [hourBankEntries, currentMonth]);
+
+  const hbCreditMinutes = useMemo(() =>
+    monthHBEntries
+      .filter((e: any) => e.movement_type === 'credit' || e.movement_type === 'initial_balance' || e.movement_type === 'correction')
+      .reduce((sum: number, e: any) => sum + Math.max(e.minutes || 0, 0), 0),
+    [monthHBEntries]);
 
   const shiftTypeBreakdown = useMemo(() => {
     const map = new Map<string, number>();
@@ -380,6 +406,14 @@ export default function StatsScreen() {
         <StatCardRow style={{ marginTop: 10 }}>
           <StatCard label="Horas de serviço" value={`${totalHoursMonth}h`} icon="time-outline" color={COLORS.success} size="sm" />
           <StatCard label="Horas gratificados" value={`${gratifiedHoursMonth}h`} icon="cash-outline" color="#3B82F6" size="sm" />
+        </StatCardRow>
+        <StatCardRow style={{ marginTop: 10 }}>
+          <StatCard label="Compensatórias" value={compCount} icon="swap-horizontal-outline" color="#8B5CF6" size="sm" />
+          <StatCard label="B.Horas crédito" value={`${Math.floor(hbCreditMinutes / 60)}h${hbCreditMinutes % 60 ? String(hbCreditMinutes % 60).padStart(2, '0') : ''}`} icon="hourglass-outline" color="#14B8A6" size="sm" />
+        </StatCardRow>
+        <StatCardRow style={{ marginTop: 10 }}>
+          <StatCard label="B.Horas utilizado" value={`${Math.floor(compMinutesUsed / 60)}h${compMinutesUsed % 60 ? String(compMinutesUsed % 60).padStart(2, '0') : ''}`} icon="log-out-outline" color="#F59E0B" size="sm" />
+          <StatCard label="Comp. integrais" value={compFullDates.size} icon="today-outline" color="#EC4899" size="sm" />
         </StatCardRow>
 
         {/* Donut chart — shift type distribution */}

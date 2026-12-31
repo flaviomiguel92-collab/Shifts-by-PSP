@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { dateToString } from '../../utils/helpers';
 import { Holiday } from '../../utils/holidays';
-import { Shift, CalendarEvent, Note } from '../../types';
+import { Shift, CalendarEvent, Note, Compensatory, HourBankEntry } from '../../types';
 import { GratifiedEntry } from '../../store/dataStore';
 import { getThemeColors } from '../../theme/themes';
 
@@ -18,6 +18,8 @@ interface CalendarGridProps {
   gratifiedByDateMap: Map<string, GratifiedEntry[]>;
   eventsByDateMap: Map<string, CalendarEvent[]>;
   notesByDateMap: Map<string, Note[]>;
+  compensatoriesByDateMap: Map<string, Compensatory[]>;
+  hourBankByDateMap: Map<string, HourBankEntry[]>;
   editMode: string;
   selectedDates: Set<string>;
   cycleStartDate: string | null;
@@ -32,7 +34,7 @@ interface CalendarGridProps {
 
 export function CalendarGrid({
   weeks, isGridTheme, isLight, t, today, holidaysMap,
-  gratifiedByDateMap, eventsByDateMap, notesByDateMap, editMode, selectedDates,
+  gratifiedByDateMap, eventsByDateMap, notesByDateMap, compensatoriesByDateMap, hourBankByDateMap, editMode, selectedDates,
   cycleStartDate, loading, getShiftForDay, getShiftDisplayColor,
   getShiftDisplayName, isInCycleRange, onDayPress, onDayLongPress,
 }: CalendarGridProps) {
@@ -59,12 +61,15 @@ export function CalendarGrid({
             const gratifiedCount = dayGratifiedEntries.length;
             const hasEvent = (eventsByDateMap.get(dateStr) || []).length > 0;
             const hasNote = (notesByDateMap.get(dateStr) || []).length > 0;
+            const hasComp = (compensatoriesByDateMap.get(dateStr) || []).length > 0;
+            const compFull = hasComp && (compensatoriesByDateMap.get(dateStr) || [])[0]?.is_full;
+            const hasHourBank = (hourBankByDateMap.get(dateStr) || []).filter(e => e.minutes > 0).length > 0;
             const isCycleStart = cycleStartDate === dateStr;
             const inCycleRange = isInCycleRange(dateStr);
             const isMultiSelected = editMode === 'multi_select' && selectedDates.has(dateStr);
 
             if (isGridTheme) {
-              const shiftColor = shift ? getShiftDisplayColor(shift.shift_type) : null;
+              const shiftColor = compFull ? '#A78BFA' : (shift ? getShiftDisplayColor(shift.shift_type) : null);
               const numColor = isToday
                 ? '#FFFFFF'
                 : shiftColor || (holiday ? '#EF4444' : (isLight ? t.textPrimary : '#E2E8F0'));
@@ -110,7 +115,11 @@ export function CalendarGrid({
                           </Text>
                         </View>
                       )}
-                      {shift ? (
+                      {compFull ? (
+                        <View style={styles.gridBody}>
+                          <Text style={[styles.gridShiftLabel, { color: '#A78BFA' }]} numberOfLines={1}>COMP.</Text>
+                        </View>
+                      ) : shift ? (
                         <View style={styles.gridBody}>
                           <Text
                             style={[styles.gridShiftLabel, { color: shiftColor || (isLight ? t.textPrimary : '#E2E8F0') }]}
@@ -132,6 +141,7 @@ export function CalendarGrid({
                         </View>
                       ) : null}
                       <View style={styles.gridDotRow}>
+                        {hasHourBank && <Ionicons name="time-outline" size={10} color="#0D9488" />}
                         {hasEvent && <Ionicons name="calendar-outline" size={10} color="#A78BFA" />}
                         {hasNote && <Ionicons name="document-text-outline" size={10} color="#FBBF24" />}
                       </View>
@@ -148,7 +158,11 @@ export function CalendarGrid({
                   styles.dayCell,
                   isToday && styles.todayCell,
                   isMultiSelected && styles.multiSelectedCell,
-                  shift && !isMultiSelected && {
+                  compFull && !isMultiSelected && {
+                    backgroundColor: '#A78BFA',
+                    opacity: 0.8,
+                  },
+                  shift && !compFull && !isMultiSelected && {
                     backgroundColor: getShiftDisplayColor(shift.shift_type),
                     opacity: 0.8,
                   },
@@ -190,8 +204,13 @@ export function CalendarGrid({
                   </View>
                 )}
 
-                {(hasEvent || hasNote) && !isMultiSelected && (
+                {(hasEvent || hasNote || hasHourBank) && !isMultiSelected && (
                   <View style={styles.indicatorRow}>
+                    {hasHourBank && (
+                      <View style={styles.eventBadge}>
+                        <Ionicons name="time-outline" size={9} color="#0D9488" />
+                      </View>
+                    )}
                     {hasEvent && (
                       <View style={styles.eventBadge}>
                         <Ionicons name="calendar-outline" size={9} color="#A78BFA" />
@@ -205,7 +224,11 @@ export function CalendarGrid({
                   </View>
                 )}
 
-                {!isMultiSelected && (shift ? (
+                {!isMultiSelected && (compFull ? (
+                  <View style={styles.shiftNameBadge}>
+                    <Text style={[styles.shiftNameText, { color: '#FFFFFF' }]} numberOfLines={1}>Comp.</Text>
+                  </View>
+                ) : shift ? (
                   <View style={styles.shiftNameBadge}>
                     <Text style={styles.shiftNameText} numberOfLines={1}>
                       {getShiftDisplayName(shift.shift_type)}

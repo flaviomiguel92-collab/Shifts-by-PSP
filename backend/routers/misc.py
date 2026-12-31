@@ -35,6 +35,9 @@ async def cleanup_all_data(request: Request, user: User = Depends(require_header
         await _db.db.shift_types.delete_many(user_filter)
         await _db.db.events.delete_many(user_filter)
         await _db.db.notes.delete_many(user_filter)
+        await _db.db.hour_bank_entries.delete_many(user_filter)
+        await _db.db.compensatories.delete_many(user_filter)
+        await _db.db.hour_bank_audit.delete_many(user_filter)
         return {
             "message": "User data cleaned successfully",
             "shifts_deleted": shifts_deleted.deleted_count,

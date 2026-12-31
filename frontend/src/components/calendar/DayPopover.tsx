@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { formatDate } from '../../utils/helpers';
 import { useTheme } from '../../theme/themes';
 
-export type DayItemKind = 'shift' | 'event' | 'grat' | 'note';
+export type DayItemKind = 'shift' | 'event' | 'grat' | 'note' | 'hour_bank' | 'compensatory';
 
 export interface DayItem {
   id: string;
@@ -33,6 +33,7 @@ interface DayPopoverProps {
   onAddEvent: () => void;
   onAddGrat: () => void;
   onAddNote: () => void;
+  onAddHourBank: () => void;
   onOpenItem: (item: DayItem) => void;
 }
 
@@ -45,6 +46,7 @@ export function DayPopover({
   onAddEvent,
   onAddGrat,
   onAddNote,
+  onAddHourBank,
   onOpenItem,
 }: DayPopoverProps) {
   const t = useTheme();
@@ -109,6 +111,8 @@ export function DayPopover({
             <ActionBtn icon="cash-outline" label="Grat." color="#34D399" onPress={onAddGrat} labelColor={isLight ? t.textSecondary : '#94A3B8'} />
             <View style={[styles.sep, isLight && { backgroundColor: t.border }]} />
             <ActionBtn icon="create-outline" label="Nota" color="#F59E0B" onPress={onAddNote} labelColor={isLight ? t.textSecondary : '#94A3B8'} />
+            <View style={[styles.sep, isLight && { backgroundColor: t.border }]} />
+            <ActionBtn icon="time-outline" label="B.Horas" color="#0EA5E9" onPress={onAddHourBank} labelColor={isLight ? t.textSecondary : '#94A3B8'} />
           </View>
         </Pressable>
       </Pressable>

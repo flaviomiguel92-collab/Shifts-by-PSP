@@ -9,7 +9,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from config import CORS_ORIGINS, RateLimitExceeded, _IS_PRODUCTION, _rate_limit_exceeded_handler, limiter
 from db import lifespan
-from routers import auth, cycles, events, gratifications, misc, notes, occurrences, shift_types, shifts, stats
+from routers import auth, cycles, events, gratifications, hour_bank, misc, notes, occurrences, shift_types, shifts, stats
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
@@ -87,5 +87,5 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization", "Accept", "Origin", "X-Requested-By"],
 )
 
-for _router in (auth, shifts, cycles, events, gratifications, stats, occurrences, shift_types, notes, misc):
+for _router in (auth, shifts, cycles, events, gratifications, stats, occurrences, shift_types, notes, hour_bank, misc):
     app.include_router(_router.router, prefix="/api")

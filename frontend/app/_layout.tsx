@@ -80,6 +80,7 @@ export default function RootLayout() {
         data.fetchShiftTypes(), data.fetchCycles(), data.fetchGratifiedEntries(), data.fetchEvents(),
         data.fetchShifts(data.currentMonth), data.fetchGratifications(data.currentMonth, data.currentYear),
         data.fetchOccurrences(), data.fetchNotes(),
+        data.fetchHourBankBalance(), data.fetchHourBankEntries(), data.fetchCompensatories(),
       ]);
     };
     void load().catch(() => {});
@@ -109,6 +110,7 @@ export default function RootLayout() {
           <Stack.Screen name="configuracao-estupefacientes" />
           <Stack.Screen name="eventos" />
           <Stack.Screen name="notas" />
+          <Stack.Screen name="banco-horas" />
         </Stack.Protected>
         <Stack.Protected guard={!authenticated && !pending}>
           <Stack.Screen name="login" />

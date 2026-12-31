@@ -1,6 +1,6 @@
 import { dataCache, cacheDomain } from './dataCache';
 import { session } from './session';
-import { ShiftTypeConfig, Shift, Gratification, CalendarEvent } from '../types';
+import { ShiftTypeConfig, Shift, Gratification, CalendarEvent, Note, HourBankEntry, Compensatory, HourBankBalance, HourBankAuditEntry } from '../types';
 import { Occurrence } from '../types/occurrence';
 
 if (!process.env.EXPO_PUBLIC_API_URL) {
@@ -476,8 +476,6 @@ export const resetEvents = async () => {
 
 // ─── Notes ──────────────────────────────────────────────────────────────────
 
-import type { Note } from '../types';
-
 export const getNotes = async (month?: string): Promise<Note[]> => {
   const url = month ? `${API_BASE_URL}/notes?month=${encodeURIComponent(month)}` : `${API_BASE_URL}/notes`;
   const response = await apiFetch(url, { method: 'GET' });
@@ -514,5 +512,112 @@ export const deleteNoteApi = async (id: string): Promise<void> => {
 export const resetNotes = async () => {
   const response = await apiFetch(`${API_BASE_URL}/notes/reset`, { method: 'POST' });
   if (!response.ok) throw new Error(`Failed to reset notes: ${response.statusText}`);
+  return response.json();
+};
+
+// ─── Hour Bank ───────────────────────────────────────────────────────────────
+
+export const getHourBankBalance = async (): Promise<HourBankBalance> => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/balance`);
+  if (!response.ok) throw new Error(`Failed to fetch balance: ${response.statusText}`);
+  return response.json();
+};
+
+export const getHourBankEntries = async (month?: string, year?: string): Promise<HourBankEntry[]> => {
+  const params = new URLSearchParams();
+  if (month) params.set('month', month);
+  else if (year) params.set('year', year);
+  const qs = params.toString();
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/entries${qs ? `?${qs}` : ''}`);
+  if (!response.ok) throw new Error(`Failed to fetch entries: ${response.statusText}`);
+  return response.json();
+};
+
+export const createHourBankEntry = async (data: {
+  date: string; movement_type: string; minutes: number; reason: string; observations?: string;
+}): Promise<HourBankEntry> => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/entries`, { method: 'POST', body: JSON.stringify(data) });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try { const body = await response.json(); if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); } catch {}
+    throw new Error(`[${response.status}] ${detail}`);
+  }
+  return response.json();
+};
+
+export const updateHourBankEntry = async (id: string, data: Partial<HourBankEntry>): Promise<HourBankEntry> => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/entries/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try { const body = await response.json(); if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); } catch {}
+    throw new Error(`[${response.status}] ${detail}`);
+  }
+  return response.json();
+};
+
+export const deleteHourBankEntry = async (id: string): Promise<void> => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/entries/${id}`, { method: 'DELETE' });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try { const body = await response.json(); if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); } catch {}
+    throw new Error(`[${response.status}] ${detail}`);
+  }
+};
+
+export const getCompensatories = async (month?: string, year?: string): Promise<Compensatory[]> => {
+  const params = new URLSearchParams();
+  if (month) params.set('month', month);
+  else if (year) params.set('year', year);
+  const qs = params.toString();
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/compensatories${qs ? `?${qs}` : ''}`);
+  if (!response.ok) throw new Error(`Failed to fetch compensatories: ${response.statusText}`);
+  return response.json();
+};
+
+export const createCompensatory = async (data: {
+  date: string; minutes: number; is_full: boolean;
+  original_shift_type?: string; original_start_time?: string; original_end_time?: string;
+  work_start_time?: string; work_end_time?: string;
+}): Promise<Compensatory> => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/compensatories`, { method: 'POST', body: JSON.stringify(data) });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try { const body = await response.json(); if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); } catch {}
+    throw new Error(`[${response.status}] ${detail}`);
+  }
+  return response.json();
+};
+
+export const updateCompensatory = async (id: string, data: Partial<Compensatory>): Promise<Compensatory> => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/compensatories/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try { const body = await response.json(); if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); } catch {}
+    throw new Error(`[${response.status}] ${detail}`);
+  }
+  return response.json();
+};
+
+export const deleteCompensatory = async (id: string): Promise<void> => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/compensatories/${id}`, { method: 'DELETE' });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try { const body = await response.json(); if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail); } catch {}
+    throw new Error(`[${response.status}] ${detail}`);
+  }
+};
+
+export const getHourBankAudit = async (page?: number): Promise<HourBankAuditEntry[]> => {
+  const params = new URLSearchParams();
+  if (page) params.set('page', String(page));
+  const qs = params.toString();
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/audit${qs ? `?${qs}` : ''}`);
+  if (!response.ok) throw new Error(`Failed to fetch audit: ${response.statusText}`);
+  return response.json();
+};
+
+export const resetHourBank = async () => {
+  const response = await apiFetch(`${API_BASE_URL}/hour-bank/reset`, { method: 'POST' });
+  if (!response.ok) throw new Error(`Failed to reset hour bank: ${response.statusText}`);
   return response.json();
 };

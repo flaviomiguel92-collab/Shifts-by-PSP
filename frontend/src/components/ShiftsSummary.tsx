@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
-import { Shift } from '../types';
+import { Shift, Compensatory } from '../types';
 import { resolveShiftColor } from '../utils/helpers';
 import { COLORS } from '../theme/colors';
 import { useTheme } from '../theme/themes';
@@ -9,9 +9,10 @@ interface ShiftsSummaryProps {
   shifts: Shift[];
   shiftTypes: { id: string; name: string; color?: string }[];
   month: string;
+  compensatories?: Compensatory[];
 }
 
-export const ShiftsSummary: React.FC<ShiftsSummaryProps> = ({ shifts, shiftTypes, month }) => {
+export const ShiftsSummary: React.FC<ShiftsSummaryProps> = ({ shifts, shiftTypes, month, compensatories }) => {
   const { width } = useWindowDimensions();
   const th = useTheme();
   const isLight = !th.isDark;
@@ -50,6 +51,14 @@ export const ShiftsSummary: React.FC<ShiftsSummaryProps> = ({ shifts, shiftTypes
     return map;
   }, [shifts, month]);
 
+  const compCount = useMemo(() => {
+    const [year, monthNum] = month.split('-').map(Number);
+    return (compensatories || []).filter((c: Compensatory) => {
+      const d = new Date(String(c.date || ''));
+      return d.getFullYear() === year && d.getMonth() + 1 === monthNum;
+    }).length;
+  }, [compensatories, month]);
+
   const monthName = new Date(month + '-01').toLocaleDateString('pt-PT', {
     month: 'long',
     year: 'numeric',
@@ -73,6 +82,12 @@ export const ShiftsSummary: React.FC<ShiftsSummaryProps> = ({ shifts, shiftTypes
             </Text>
           </View>
         ))}
+        {compCount > 0 && (
+          <View key="comp" style={[styles.counterItem, { minWidth: isMobileSize ? 60 : 68 }]}>
+            <Text style={[styles.counterValue, { color: '#8B5CF6', fontSize: isMobileSize ? 18 : 20 }]}>{compCount}</Text>
+            <Text style={[styles.counterLabel, isLight && { color: th.textSecondary }, { fontSize: isMobileSize ? 10 : 11 }]}>Comp.</Text>
+          </View>
+        )}
         {shiftItems.length === 0 && (
           <Text style={[styles.emptyText, isLight && { color: th.textMuted }]}>Sem tipos de turno configurados</Text>
         )}

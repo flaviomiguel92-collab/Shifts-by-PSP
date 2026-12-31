@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import * as api from '../services/api';
 import { storage } from '../utils/storage';
-import { ShiftTypeConfig, Shift, Gratification, CalendarEvent, Note } from '../types';
+import { ShiftTypeConfig, Shift, Gratification, CalendarEvent, Note, HourBankEntry, Compensatory, HourBankBalance } from '../types';
 import { Occurrence } from '../types/occurrence';
 import { getCurrentMonth, getCurrentYear } from '../utils/helpers';
 import { dataCache } from '../services/dataCache';
@@ -83,6 +83,9 @@ interface DataStore {
   events: CalendarEvent[];
   occurrences: Occurrence[];
   notes: Note[];
+  hourBankEntries: HourBankEntry[];
+  compensatories: Compensatory[];
+  hourBankBalance: HourBankBalance;
   gratifiedConfig: GratifiedConfig;
   gratifiedTemplates: GratifiedTemplate[];
   gratifiedEntries: GratifiedEntry[];
@@ -151,6 +154,16 @@ interface DataStore {
   fetchGratifiedYearEntries: (year: string) => Promise<void>;
   createGratifiedEntry: (entry: Omit<GratifiedEntry, 'id'>) => Promise<void>;
   deleteGratifiedEntry: (id: string) => Promise<void>;
+
+  fetchHourBankBalance: () => Promise<void>;
+  fetchHourBankEntries: (month?: string) => Promise<void>;
+  createHourBankEntry: (data: { date: string; movement_type: string; minutes: number; reason: string; observations?: string }) => Promise<HourBankEntry>;
+  updateHourBankEntry: (id: string, data: Partial<HourBankEntry>) => Promise<HourBankEntry>;
+  deleteHourBankEntry: (id: string) => Promise<void>;
+  fetchCompensatories: (month?: string) => Promise<void>;
+  createCompensatory: (data: { date: string; minutes: number; is_full: boolean; original_shift_type?: string; original_start_time?: string; original_end_time?: string; work_start_time?: string; work_end_time?: string }) => Promise<Compensatory>;
+  updateCompensatory: (id: string, data: Partial<Compensatory>) => Promise<Compensatory>;
+  deleteCompensatory: (id: string) => Promise<void>;
 }
 
 /** Keys persisted locally only (server-backed entities are excluded to avoid ghost rows). */
@@ -180,6 +193,9 @@ export const useDataStore = create<DataStore>((set, get) => ({
   events: [],
   occurrences: [],
   notes: [],
+  hourBankEntries: [],
+  compensatories: [],
+  hourBankBalance: { balance_minutes: 0, total_credited: 0, total_used: 0, compensatory_count: 0 },
   gratifiedConfig: DEFAULT_GRATIFIED_CONFIG,
   gratifiedTemplates: [],
   gratifiedEntries: [],
@@ -191,7 +207,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   setCurrentYear: (year) => set({ currentYear: year }),
 
   clearSyncedCollections: () =>
-    set({ shifts: [], shiftTypes: [], gratifications: [], occurrences: [], cycles: [], events: [], notes: [], gratifiedEntries: [], gratifiedEntriesByYear: {} }),
+    set({ shifts: [], shiftTypes: [], gratifications: [], occurrences: [], cycles: [], events: [], notes: [], gratifiedEntries: [], gratifiedEntriesByYear: {}, hourBankEntries: [], compensatories: [], hourBankBalance: { balance_minutes: 0, total_credited: 0, total_used: 0, compensatory_count: 0 } }),
 
   hydrateCache: () => {
     const lastScope = dataCache.keys().filter((key) => /^\/api\/shifts\?month=\d{4}-\d{2}$/.test(key)).slice(-1)[0];
@@ -370,6 +386,9 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifiedTemplates: [],
       gratifiedEntries: [],
       gratifiedEntriesByYear: {},
+      hourBankEntries: [],
+      compensatories: [],
+      hourBankBalance: { balance_minutes: 0, total_credited: 0, total_used: 0, compensatory_count: 0 },
     });
   },
 
@@ -408,6 +427,8 @@ export const useDataStore = create<DataStore>((set, get) => ({
       shifts: Array.isArray(payload.shifts) ? payload.shifts as Shift[] : get().shifts,
       gratifications: Array.isArray(payload.gratifications) ? payload.gratifications as Gratification[] : get().gratifications,
       notes: Array.isArray(payload.notes) ? payload.notes as Note[] : get().notes,
+      hourBankEntries: Array.isArray(payload.hourBankEntries) ? payload.hourBankEntries as HourBankEntry[] : get().hourBankEntries,
+      compensatories: Array.isArray(payload.compensatories) ? payload.compensatories as Compensatory[] : get().compensatories,
     });
     await get().saveData();
 
@@ -470,6 +491,35 @@ export const useDataStore = create<DataStore>((set, get) => ({
       }
     } catch (e) {
       console.warn('[restoreFromBackup] notes sync failed:', e);
+    }
+
+    try {
+      if (Array.isArray(payload.hourBankEntries) || Array.isArray(payload.compensatories)) {
+        await api.resetHourBank();
+        if (Array.isArray(payload.hourBankEntries)) {
+          for (const entry of payload.hourBankEntries as HourBankEntry[]) {
+            await api.createHourBankEntry({
+              date: entry.date,
+              movement_type: entry.movement_type,
+              minutes: entry.minutes,
+              reason: entry.reason,
+              observations: entry.observations,
+            });
+          }
+        }
+        if (Array.isArray(payload.compensatories)) {
+          for (const comp of payload.compensatories as Compensatory[]) {
+            await api.createCompensatory({
+              date: comp.date,
+              minutes: comp.minutes,
+              is_full: comp.is_full,
+            });
+          }
+        }
+        await get().fetchHourBankBalance();
+      }
+    } catch (e) {
+      console.warn('[restoreFromBackup] hourBank sync failed:', e);
     }
   },
 
@@ -705,5 +755,60 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifiedEntriesByYear: Object.fromEntries(Object.entries(state.gratifiedEntriesByYear)
         .map(([year, entries]) => [year, entries.filter((item) => item.id !== id)])),
     }));
+  },
+
+  fetchHourBankBalance: async () => {
+    const balance = await api.getHourBankBalance();
+    set({ hourBankBalance: balance });
+  },
+
+  fetchHourBankEntries: async (month) => {
+    const entries = await api.getHourBankEntries(month);
+    set({ hourBankEntries: entries });
+  },
+
+  createHourBankEntry: async (data) => {
+    const entry = await api.createHourBankEntry(data);
+    set((s) => ({ hourBankEntries: [entry, ...s.hourBankEntries] }));
+    get().fetchHourBankBalance();
+    return entry;
+  },
+
+  updateHourBankEntry: async (id, data) => {
+    const updated = await api.updateHourBankEntry(id, data);
+    set((s) => ({ hourBankEntries: s.hourBankEntries.map((e) => e.id === id ? updated : e) }));
+    get().fetchHourBankBalance();
+    return updated;
+  },
+
+  deleteHourBankEntry: async (id) => {
+    await api.deleteHourBankEntry(id);
+    set((s) => ({ hourBankEntries: s.hourBankEntries.filter((e) => e.id !== id) }));
+    get().fetchHourBankBalance();
+  },
+
+  fetchCompensatories: async (month) => {
+    const comps = await api.getCompensatories(month);
+    set({ compensatories: comps });
+  },
+
+  createCompensatory: async (data) => {
+    const comp = await api.createCompensatory(data);
+    set((s) => ({ compensatories: [comp, ...s.compensatories] }));
+    get().fetchHourBankBalance();
+    return comp;
+  },
+
+  updateCompensatory: async (id, data) => {
+    const updated = await api.updateCompensatory(id, data);
+    set((s) => ({ compensatories: s.compensatories.map((c) => c.id === id ? updated : c) }));
+    get().fetchHourBankBalance();
+    return updated;
+  },
+
+  deleteCompensatory: async (id) => {
+    await api.deleteCompensatory(id);
+    set((s) => ({ compensatories: s.compensatories.filter((c) => c.id !== id) }));
+    get().fetchHourBankBalance();
   },
 }));
