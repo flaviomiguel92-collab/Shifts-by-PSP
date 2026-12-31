@@ -37,12 +37,24 @@ function GlassCard({ children, style }: any) {
 export default function StatsScreen() {
   const th = useTheme();
   const isLight = !th.isDark;
-  const { gratifiedEntries, shifts, shiftTypes, currentYear, currentMonth, setCurrentMonth } = useDataStore() as any;
+  const { gratifiedEntries, shifts, shiftTypes, currentMonth, setCurrentMonth } = useDataStore() as any;
+
+  const statsYear = currentMonth.slice(0, 4);
+
+  const handleYearChange = (delta: number) => {
+    const newYear = String(parseInt(statsYear) + delta);
+    const mm = currentMonth.slice(5, 7);
+    setCurrentMonth(`${newYear}-${mm}`);
+  };
+
+  const handleMonthTap = (monthIndex: number) => {
+    setCurrentMonth(`${statsYear}-${String(monthIndex + 1).padStart(2, '0')}`);
+  };
 
   // ── Gratificados ─────────────────────────────────────────────
   const yearGrats = useMemo(() =>
-    (gratifiedEntries || []).filter((g: any) => String(g.date || '').startsWith(currentYear)),
-    [gratifiedEntries, currentYear]);
+    (gratifiedEntries || []).filter((g: any) => String(g.date || '').startsWith(statsYear)),
+    [gratifiedEntries, statsYear]);
 
   const yearlyTotal = useMemo(() =>
     yearGrats.reduce((sum: number, g: any) => sum + (g.value || 0), 0),
@@ -81,7 +93,7 @@ export default function StatsScreen() {
     : 0;
 
   // ── Year comparison data ──────────────────────────────────────
-  const prevYear = useMemo(() => String(parseInt(currentYear) - 1), [currentYear]);
+  const prevYear = useMemo(() => String(parseInt(statsYear) - 1), [statsYear]);
 
   const prevYearMonthlyMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -97,10 +109,10 @@ export default function StatsScreen() {
 
   const areaChartData = useMemo(() =>
     MONTHS_SHORT.map((label, i) => {
-      const key = `${currentYear}-${String(i + 1).padStart(2, '0')}`;
+      const key = `${statsYear}-${String(i + 1).padStart(2, '0')}`;
       return { value: monthlyMap[key] || 0, label };
     }),
-    [currentYear, monthlyMap]);
+    [statsYear, monthlyMap]);
 
   const prevAreaChartData = useMemo(() =>
     MONTHS_SHORT.map((_, i) => {
@@ -119,8 +131,8 @@ export default function StatsScreen() {
 
   // ── Shift KPIs ───────────────────────────────────────────────
   const yearShifts = useMemo(() =>
-    (shifts || []).filter((s: any) => String(s.date || '').startsWith(currentYear)),
-    [shifts, currentYear]);
+    (shifts || []).filter((s: any) => String(s.date || '').startsWith(statsYear)),
+    [shifts, statsYear]);
 
   const monthShifts = useMemo(() =>
     (shifts || []).filter((s: any) => String(s.date || '').startsWith(currentMonth)),
@@ -212,7 +224,7 @@ export default function StatsScreen() {
       gratByMonth[month] = (gratByMonth[month] || 0) + shiftDurationMins(g) / 60;
     });
     return MONTHS_SHORT.map((label, i) => {
-      const key = `${currentYear}-${String(i + 1).padStart(2, '0')}`;
+      const key = `${statsYear}-${String(i + 1).padStart(2, '0')}`;
       return {
         stacks: [
           { value: Math.round(normalByMonth[key] || 0), color: '#3B82F6' },
@@ -221,7 +233,7 @@ export default function StatsScreen() {
         label,
       };
     });
-  }, [yearShifts, yearGrats, shiftTypes, offNames, currentYear]);
+  }, [yearShifts, yearGrats, shiftTypes, offNames, statsYear]);
 
   const hasHoursData = hoursComparisonData.some(d => d.stacks[0].value > 0 || d.stacks[1].value > 0);
   const hoursMaxValue = Math.max(
@@ -237,8 +249,8 @@ export default function StatsScreen() {
     });
     const months: { monthStr: string; cells: (string | null)[] }[] = [];
     for (let m = 1; m <= 12; m++) {
-      const monthStr = `${currentYear}-${String(m).padStart(2, '0')}`;
-      const daysInMonth = new Date(parseInt(currentYear), m, 0).getDate();
+      const monthStr = `${statsYear}-${String(m).padStart(2, '0')}`;
+      const daysInMonth = new Date(parseInt(statsYear), m, 0).getDate();
       const firstDayOfWeek = new Date(`${monthStr}-01T12:00:00`).getDay();
       const cells: (string | null)[] = [];
       for (let pad = 0; pad < firstDayOfWeek; pad++) cells.push(null);
@@ -249,7 +261,7 @@ export default function StatsScreen() {
       months.push({ monthStr, cells });
     }
     return months;
-  }, [yearShifts, shiftTypes, currentYear]);
+  }, [yearShifts, shiftTypes, statsYear]);
 
   const MONTH_ABBR: Record<string, string> = {
     '01': 'Jan', '02': 'Fev', '03': 'Mar', '04': 'Abr',
@@ -290,11 +302,44 @@ export default function StatsScreen() {
       <View style={[styles.pageHeader, isLight && { borderBottomColor: th.border }]}>
         <View>
           <Text style={[styles.pageTitle, isLight && { color: th.textPrimary }]}>Painel</Text>
-          <Text style={[styles.pageSubtitle, isLight && { color: th.textMuted }]}>Estatísticas · {currentYear}</Text>
+          <Text style={[styles.pageSubtitle, isLight && { color: th.textMuted }]}>Estatísticas · {formatMonth(currentMonth)}</Text>
+        </View>
+        <View style={[styles.yearNav, isLight && { backgroundColor: th.bgAlt, borderColor: th.border }]}>
+          <TouchableOpacity onPress={() => handleYearChange(-1)} hitSlop={8}>
+            <Ionicons name="chevron-back" size={16} color="#60A5FA" />
+          </TouchableOpacity>
+          <Text style={[styles.yearNavText, isLight && { color: th.textPrimary }]}>{statsYear}</Text>
+          <TouchableOpacity onPress={() => handleYearChange(1)} hitSlop={8}>
+            <Ionicons name="chevron-forward" size={16} color="#60A5FA" />
+          </TouchableOpacity>
         </View>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+
+        {/* Month selector pills */}
+        <View style={styles.monthPills}>
+          {MONTHS_SHORT.map((label, i) => {
+            const isActive = currentMonth === `${statsYear}-${String(i + 1).padStart(2, '0')}`;
+            return (
+              <TouchableOpacity
+                key={label}
+                style={[
+                  styles.monthPill,
+                  isLight && { backgroundColor: th.bgAlt, borderColor: th.border },
+                  isActive && styles.monthPillActive,
+                ]}
+                onPress={() => handleMonthTap(i)}
+              >
+                <Text style={[
+                  styles.monthPillText,
+                  isLight && { color: th.textMuted },
+                  isActive && styles.monthPillTextActive,
+                ]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
         {/* Hero total card */}
         <LinearGradient
@@ -379,7 +424,7 @@ export default function StatsScreen() {
         {/* Hours comparison — service vs gratificados */}
         {hasHoursData && (
           <GlassCard>
-            <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Horas: Serviço vs Gratificados · {currentYear}</Text>
+            <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Horas: Serviço vs Gratificados · {statsYear}</Text>
             <View style={styles.chartLegendRow}>
               <View style={[styles.chartLegendDot, { backgroundColor: '#3B82F6' }]} />
               <Text style={[styles.chartLegendText, isLight && { color: th.textMuted }]}>Serviço</Text>
@@ -427,11 +472,11 @@ export default function StatsScreen() {
         {/* Area chart — monthly gratificados evolution */}
         {hasAreaData && (
           <GlassCard>
-            <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Evolução mensal · {currentYear}</Text>
+            <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Evolução mensal · {statsYear}</Text>
             {hasPrevData && (
               <View style={styles.chartLegendRow}>
                 <View style={[styles.chartLegendDot, { backgroundColor: '#3B82F6' }]} />
-                <Text style={[styles.chartLegendText, isLight && { color: th.textMuted }]}>{currentYear}</Text>
+                <Text style={[styles.chartLegendText, isLight && { color: th.textMuted }]}>{statsYear}</Text>
                 <View style={[styles.chartLegendDot, { backgroundColor: '#8B5CF6' }]} />
                 <Text style={[styles.chartLegendText, isLight && { color: th.textMuted }]}>{prevYear}</Text>
               </View>
@@ -472,7 +517,7 @@ export default function StatsScreen() {
             <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Comparação anual</Text>
             <View style={styles.chartLegendRow}>
               <View style={[styles.chartLegendDot, { backgroundColor: '#3B82F6' }]} />
-              <Text style={styles.chartLegendText}>{currentYear}</Text>
+              <Text style={styles.chartLegendText}>{statsYear}</Text>
               <View style={[styles.chartLegendDot, { backgroundColor: '#8B5CF6', borderStyle: 'dashed' }]} />
               <Text style={styles.chartLegendText}>{prevYear}</Text>
             </View>
@@ -503,7 +548,7 @@ export default function StatsScreen() {
 
         {/* Yearly heatmap */}
         <GlassCard>
-          <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Calendário anual de turnos · {currentYear}</Text>
+          <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Calendário anual de turnos · {statsYear}</Text>
           <View style={styles.heatmapGrid}>
             {heatmapData.map((month) => (
               <View key={month.monthStr} style={styles.heatmapMonth}>
@@ -651,6 +696,38 @@ const styles = StyleSheet.create({
   },
   pageTitle: { fontSize: 24, fontWeight: '500', color: '#F1F5F9', letterSpacing: -0.3 },
   pageSubtitle: { fontSize: 12, color: '#475569', marginTop: 2 },
+  yearNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(5, 8, 22, 0.5)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 0.5,
+    borderColor: 'rgba(148,163,184,0.18)',
+  },
+  yearNavText: { color: '#F1F5F9', fontWeight: '500', fontSize: 14 },
+  monthPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    justifyContent: 'center',
+  },
+  monthPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(148,163,184,0.08)',
+    borderWidth: 0.5,
+    borderColor: 'rgba(148,163,184,0.18)',
+  },
+  monthPillActive: {
+    backgroundColor: 'rgba(59,130,246,0.2)',
+    borderColor: '#3B82F6',
+  },
+  monthPillText: { color: '#94A3B8', fontSize: 11, fontWeight: '500' },
+  monthPillTextActive: { color: '#60A5FA' },
   scroll: { flex: 1 },
   scrollContent: {
     paddingHorizontal: 14,

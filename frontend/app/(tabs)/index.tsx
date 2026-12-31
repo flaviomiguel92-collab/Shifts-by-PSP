@@ -856,6 +856,21 @@ export default function CalendarScreen() {
             </View>
           ) : null}
 
+          <View style={styles.calendarLegend}>
+            <View style={styles.legendItem}>
+              <Text style={[styles.legendChip, { backgroundColor: '#10B981' }]}>€</Text>
+              <Text style={[styles.legendLabel, isLight && { color: t.textMuted }]}>Grat.</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <Ionicons name="calendar-outline" size={11} color="#A78BFA" />
+              <Text style={[styles.legendLabel, isLight && { color: t.textMuted }]}>Evento</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <Ionicons name="document-text-outline" size={11} color="#FBBF24" />
+              <Text style={[styles.legendLabel, isLight && { color: t.textMuted }]}>Nota</Text>
+            </View>
+          </View>
+
           <CalendarGrid
             weeks={weeks}
             isGridTheme={isGridTheme}
@@ -982,6 +997,12 @@ export default function CalendarScreen() {
           setPopupDay(null);
           setShowGratifiedModal(true);
         }}
+        onAddNote={() => {
+          if (popupDay) {
+            router.push({ pathname: '/notas' as any, params: { date: popupDay } });
+          }
+          setPopupDay(null);
+        }}
         onOpenItem={handleOpenItem}
       />
 
@@ -995,6 +1016,8 @@ export default function CalendarScreen() {
             ? 'Detalhe do turno'
             : detailItem?.kind === 'event'
             ? 'Detalhe do evento'
+            : detailItem?.kind === 'note'
+            ? 'Detalhe da nota'
             : 'Detalhe do gratificado'
         }
         title={detailItem?.title || ''}
@@ -1098,6 +1121,34 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#050816',
+  },
+  calendarLegend: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 14,
+    paddingVertical: 6,
+    marginBottom: 2,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  legendChip: {
+    fontSize: 9,
+    fontWeight: '500',
+    color: '#FFFFFF',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 6,
+    overflow: 'hidden',
+    lineHeight: 11,
+    textAlign: 'center',
+  },
+  legendLabel: {
+    fontSize: 10,
+    color: '#94A3B8',
+    fontWeight: '500',
   },
   customHeader: {
     flexDirection: 'row',

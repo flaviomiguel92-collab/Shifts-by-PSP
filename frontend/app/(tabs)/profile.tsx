@@ -8,7 +8,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import {
   Palette, CalendarCog, Bookmark, Download, CloudUpload,
   Smartphone, TriangleAlert, LogOut, ChevronRight, X, Trash2, Settings2,
-  CalendarDays, StickyNote,
 } from 'lucide-react-native';
 import { useDataStore } from '../../src/store/dataStore';
 import { useAuthStore } from '../../src/store/authStore';
@@ -443,15 +442,6 @@ export default function ProfileScreen() {
           <PRow Icon={CalendarCog} color="blue" title="Tipos de turno"
             subtitle={`${(shiftTypes || []).length} configurados`}
             onPress={() => open('shiftTypes')} isLight={isLight} />
-        </PGroup>
-
-        <PGroup label="Pessoal" isLight={isLight}>
-          <PRow Icon={CalendarDays} color="purple" title="Eventos"
-            subtitle="Agenda pessoal sincronizada"
-            onPress={() => router.push('/eventos' as any)} isLight={isLight} isFirst />
-          <PRow Icon={StickyNote} color="amber" title="Notas"
-            subtitle="Anotações com ou sem data"
-            onPress={() => router.push('/notas' as any)} isLight={isLight} />
         </PGroup>
 
         <PGroup label="Dados" isLight={isLight}>

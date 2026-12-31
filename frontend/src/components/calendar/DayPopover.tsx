@@ -32,6 +32,7 @@ interface DayPopoverProps {
   onAddShift: () => void;
   onAddEvent: () => void;
   onAddGrat: () => void;
+  onAddNote: () => void;
   onOpenItem: (item: DayItem) => void;
 }
 
@@ -43,6 +44,7 @@ export function DayPopover({
   onAddShift,
   onAddEvent,
   onAddGrat,
+  onAddNote,
   onOpenItem,
 }: DayPopoverProps) {
   const t = useTheme();
@@ -105,6 +107,8 @@ export function DayPopover({
             <ActionBtn icon="reader-outline" label="Evento" color="#A78BFA" onPress={onAddEvent} labelColor={isLight ? t.textSecondary : '#94A3B8'} />
             <View style={[styles.sep, isLight && { backgroundColor: t.border }]} />
             <ActionBtn icon="cash-outline" label="Grat." color="#34D399" onPress={onAddGrat} labelColor={isLight ? t.textSecondary : '#94A3B8'} />
+            <View style={[styles.sep, isLight && { backgroundColor: t.border }]} />
+            <ActionBtn icon="create-outline" label="Nota" color="#F59E0B" onPress={onAddNote} labelColor={isLight ? t.textSecondary : '#94A3B8'} />
           </View>
         </Pressable>
       </Pressable>

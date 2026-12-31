@@ -132,8 +132,8 @@ export function CalendarGrid({
                         </View>
                       ) : null}
                       <View style={styles.gridDotRow}>
-                        {hasEvent && <View style={styles.gridEventDot} />}
-                        {hasNote && <View style={styles.gridNoteDot} />}
+                        {hasEvent && <Ionicons name="calendar-outline" size={10} color="#A78BFA" />}
+                        {hasNote && <Ionicons name="document-text-outline" size={10} color="#FBBF24" />}
                       </View>
                     </>
                   )}
@@ -194,12 +194,12 @@ export function CalendarGrid({
                   <View style={styles.indicatorRow}>
                     {hasEvent && (
                       <View style={styles.eventBadge}>
-                        <Text style={styles.eventBadgeText} numberOfLines={1}>Evento</Text>
+                        <Ionicons name="calendar-outline" size={9} color="#A78BFA" />
                       </View>
                     )}
                     {hasNote && (
                       <View style={styles.noteBadge}>
-                        <Text style={styles.noteBadgeText} numberOfLines={1}>Nota</Text>
+                        <Ionicons name="document-text-outline" size={9} color="#FBBF24" />
                       </View>
                     )}
                   </View>

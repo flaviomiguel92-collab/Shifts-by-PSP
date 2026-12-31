@@ -9,6 +9,8 @@ export default function PatrolScreen() {
   const tools = [
     { title: 'Ocorrências', subtitle: 'Registos, pessoas envolvidas e fotografias.', icon: 'document-text-outline' as const, route: '/(tabs)/patrulha/ocorrencias' as const, color: t.accentLight },
     { title: 'Estupefacientes', subtitle: 'Calculadora de doses médias diárias e dias equivalentes.', icon: 'calculator-outline' as const, route: '/(tabs)/patrulha/calculadora' as const, color: t.purple },
+    { title: 'Eventos', subtitle: 'Agenda pessoal sincronizada com o calendário.', icon: 'calendar-outline' as const, route: '/eventos' as any, color: '#A78BFA' },
+    { title: 'Notas', subtitle: 'Anotações com ou sem data associada.', icon: 'create-outline' as const, route: '/notas' as any, color: '#F59E0B' },
   ];
   return <PatrolPage title="Patrulha" back={false}>
     <View style={[s.hero, { backgroundColor: t.accentSoft, borderColor: t.border }]}>

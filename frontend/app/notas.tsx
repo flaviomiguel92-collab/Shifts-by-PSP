@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput, Alert,
   Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
 import { PatrolPage } from '../src/components/PatrolPage';
 import { useDataStore } from '../src/store/dataStore';
 import { useTheme } from '../src/theme/themes';
@@ -111,9 +112,18 @@ export default function NotasScreen() {
   const th = useTheme();
   const isLight = !th.isDark;
   const { notes, createNote, updateNote, deleteNote } = useDataStore();
+  const params = useLocalSearchParams<{ date?: string }>();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Note | null>(null);
   const [creating, setCreating] = useState(false);
+  const [prefillDate, setPrefillDate] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (params.date) {
+      setPrefillDate(params.date);
+      setCreating(true);
+    }
+  }, [params.date]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -217,9 +227,9 @@ export default function NotasScreen() {
 
       <NoteFormModal
         visible={creating || !!editing}
-        onClose={() => { setCreating(false); setEditing(null); }}
-        onSave={handleSave}
-        initial={editing}
+        onClose={() => { setCreating(false); setEditing(null); setPrefillDate(undefined); }}
+        onSave={(data) => { handleSave(data); setPrefillDate(undefined); }}
+        initial={editing || (prefillDate ? { id: '', date: prefillDate, content: '', created_at: '', updated_at: '' } as Note : null)}
         isLight={isLight}
         th={th}
       />
