@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, TextInput, Alert,
-  Modal, ScrollView,
+  View, Text, StyleSheet, TouchableOpacity, TextInput,
+  Modal, ScrollView, Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
@@ -291,6 +291,30 @@ function CompCard({ comp, isLight, th, onDelete }: { comp: Compensatory; isLight
   );
 }
 
+function ConfirmModal({ visible, title, message, confirmLabel, onCancel, onConfirm, isLight, th }: {
+  visible: boolean; title: string; message: string; confirmLabel?: string;
+  onCancel: () => void; onConfirm: () => void; isLight: boolean; th: any;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <Pressable style={[s.overlay, { justifyContent: 'center' }]} onPress={onCancel}>
+        <Pressable style={[s.confirmBox, isLight && { backgroundColor: th.surfaceAlt }]} onPress={() => {}}>
+          <Text style={[s.confirmTitle, isLight && { color: th.textPrimary }]}>{title}</Text>
+          <Text style={[s.confirmMsg, { color: isLight ? th.textSecondary : '#CBD5E1' }]}>{message}</Text>
+          <View style={s.confirmBtns}>
+            <TouchableOpacity style={[s.confirmBtn, s.confirmBtnCancel, isLight && { backgroundColor: th.borderStrong }]} onPress={onCancel}>
+              <Text style={[s.confirmBtnText, { color: isLight ? th.textPrimary : '#E2E8F0' }]}>Cancelar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.confirmBtn, s.confirmBtnDestructive]} onPress={onConfirm}>
+              <Text style={[s.confirmBtnText, { color: '#FFFFFF' }]}>{confirmLabel || 'Eliminar'}</Text>
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
 function formatAuditEntry(a: any): { label: string; description: string; icon: keyof typeof Ionicons.glyphMap; color: string } {
   const op = String(a.operation || '');
   const balBefore = fmtMin(a.balance_before ?? 0);
@@ -388,6 +412,8 @@ export default function BancoHorasScreen() {
   const [showAddComp, setShowAddComp] = useState(false);
   const [audit, setAudit] = useState<any[]>([]);
   const [prefillDate, setPrefillDate] = useState<string | undefined>(undefined);
+  const [confirmDelete, setConfirmDelete] = useState<{ type: 'entry' | 'comp'; id: string; label: string } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     fetchHourBankBalance();
@@ -413,7 +439,7 @@ export default function BancoHorasScreen() {
       setShowAddHours(false);
       setPrefillDate(undefined);
     } catch (err) {
-      Alert.alert('Erro', err instanceof Error ? err.message : 'Erro desconhecido');
+      setErrorMsg(err instanceof Error ? err.message : 'Erro desconhecido');
     }
   };
 
@@ -423,23 +449,45 @@ export default function BancoHorasScreen() {
       setShowAddComp(false);
       setPrefillDate(undefined);
     } catch (err) {
-      Alert.alert('Erro', err instanceof Error ? err.message : 'Erro desconhecido');
+      setErrorMsg(err instanceof Error ? err.message : 'Erro desconhecido');
     }
   };
 
   const handleDeleteEntry = (entry: HourBankEntry) => {
-    Alert.alert('Eliminar', `Eliminar este registo de ${fmtMin(entry.minutes)}?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => deleteHourBankEntry(entry.id).catch(e => Alert.alert('Erro', e.message)) },
-    ]);
+    const dateFormatted = entry.date.split('-').reverse().join('/');
+    setConfirmDelete({
+      type: 'entry',
+      id: entry.id,
+      label: `Pretende eliminar as ${fmtMin(Math.abs(entry.minutes))} adicionadas ao Banco de Horas em ${dateFormatted}?`,
+    });
   };
 
   const handleDeleteComp = (comp: Compensatory) => {
-    Alert.alert('Cancelar compensatória', `As ${fmtMin(comp.minutes)} serão devolvidas ao banco.`, [
-      { text: 'Manter', style: 'cancel' },
-      { text: 'Cancelar comp.', style: 'destructive', onPress: () => deleteCompensatory(comp.id).catch(e => Alert.alert('Erro', e.message)) },
-    ]);
+    const dateFormatted = comp.date.split('-').reverse().join('/');
+    setConfirmDelete({
+      type: 'comp',
+      id: comp.id,
+      label: `Pretende cancelar a compensatória de ${dateFormatted}? As ${fmtMin(comp.minutes)} serão devolvidas ao banco.`,
+    });
   };
+
+  const executeDelete = useCallback(async () => {
+    if (!confirmDelete) return;
+    const { type, id } = confirmDelete;
+    setConfirmDelete(null);
+    try {
+      if (type === 'entry') {
+        await deleteHourBankEntry(id);
+      } else {
+        await deleteCompensatory(id);
+      }
+      if (tab === 'audit') {
+        api.getHourBankAudit().then(setAudit).catch(() => {});
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível eliminar');
+    }
+  }, [confirmDelete, deleteHourBankEntry, deleteCompensatory, tab]);
 
   const TABS: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     { key: 'movements', label: 'Movimentos', icon: 'swap-vertical-outline' },
@@ -530,6 +578,28 @@ export default function BancoHorasScreen() {
         prefillDate={prefillDate}
         isLight={isLight} th={th}
       />
+
+      <ConfirmModal
+        visible={!!confirmDelete}
+        title={confirmDelete?.type === 'comp' ? 'Cancelar compensatória?' : 'Eliminar movimento?'}
+        message={confirmDelete?.label || ''}
+        confirmLabel={confirmDelete?.type === 'comp' ? 'Cancelar comp.' : 'Eliminar'}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={executeDelete}
+        isLight={isLight} th={th}
+      />
+
+      <Modal visible={!!errorMsg} transparent animationType="fade" onRequestClose={() => setErrorMsg(null)}>
+        <Pressable style={[s.overlay, { justifyContent: 'center' }]} onPress={() => setErrorMsg(null)}>
+          <Pressable style={[s.confirmBox, isLight && { backgroundColor: th.surfaceAlt }]} onPress={() => {}}>
+            <Text style={[s.confirmTitle, isLight && { color: th.textPrimary }]}>Erro</Text>
+            <Text style={[s.confirmMsg, { color: '#EF4444' }]}>{errorMsg}</Text>
+            <TouchableOpacity style={[s.confirmBtn, s.confirmBtnCancel, isLight && { backgroundColor: th.borderStrong }, { alignSelf: 'stretch' }]} onPress={() => setErrorMsg(null)}>
+              <Text style={[s.confirmBtnText, { color: isLight ? th.textPrimary : '#E2E8F0' }]}>Fechar</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </PatrolPage>
   );
 }
@@ -622,4 +692,15 @@ const s = StyleSheet.create({
   },
   saveBtnDisabled: { opacity: 0.5 },
   saveBtnText: { color: '#FFFFFF', fontWeight: '500', fontSize: 15 },
+  confirmBox: {
+    backgroundColor: '#1F2937', borderRadius: 20, padding: 24,
+    marginHorizontal: 24, maxWidth: 400, alignSelf: 'center', width: '100%',
+  },
+  confirmTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '600', marginBottom: 8 },
+  confirmMsg: { fontSize: 14, lineHeight: 20, marginBottom: 20 },
+  confirmBtns: { flexDirection: 'row', gap: 10 },
+  confirmBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
+  confirmBtnCancel: { backgroundColor: '#374151' },
+  confirmBtnDestructive: { backgroundColor: '#EF4444' },
+  confirmBtnText: { fontWeight: '500', fontSize: 15 },
 });
