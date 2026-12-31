@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,75 @@ import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../store/dataStore';
 import { calcGratifiedValue } from '../utils/gratifiedCalc';
 import { useTheme } from '../theme/themes';
+
+function formatTimeInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+}
+
+function getTimeSuggestions(raw: string): string[] {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 1 || digits.length > 2) return [];
+  const hh = digits.padStart(2, '0');
+  const h = parseInt(hh, 10);
+  if (h > 23) return [];
+  return [`${hh}:00`, `${hh}:30`];
+}
+
+function TimeInput({
+  value, onChangeText, placeholder, inputLight, placeholderLight, onSelectSuggestion, inputRef,
+}: {
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder: string;
+  inputLight: any;
+  placeholderLight: string;
+  onSelectSuggestion?: () => void;
+  inputRef?: React.RefObject<TextInput | null>;
+}) {
+  const [focused, setFocused] = useState(false);
+  const suggestions = focused ? getTimeSuggestions(value) : [];
+
+  const handleChange = (raw: string) => {
+    onChangeText(formatTimeInput(raw));
+  };
+
+  const handleSelect = (s: string) => {
+    onChangeText(s);
+    onSelectSuggestion?.();
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <TextInput
+        ref={inputRef as any}
+        style={[styles.input, inputLight]}
+        placeholder={placeholder}
+        placeholderTextColor={placeholderLight}
+        value={value}
+        onChangeText={handleChange}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setTimeout(() => setFocused(false), 150)}
+        keyboardType="number-pad"
+        maxLength={5}
+      />
+      {suggestions.length > 0 && (
+        <View style={styles.timeSuggestions}>
+          {suggestions.map(s => (
+            <TouchableOpacity
+              key={s}
+              style={[styles.timePill, value === s && styles.timePillActive]}
+              onPress={() => handleSelect(s)}
+            >
+              <Text style={[styles.timePillText, value === s && styles.timePillTextActive]}>{s}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
 
 interface GratifiedModalProps {
   visible: boolean;
@@ -38,6 +107,7 @@ export const GratifiedModal: React.FC<GratifiedModalProps> = ({
     upsertGratifiedTemplate,
   } = useDataStore();
 
+  const endTimeRef = useRef<TextInput>(null);
   const [name, setName] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -163,19 +233,21 @@ export const GratifiedModal: React.FC<GratifiedModalProps> = ({
 
             <Text style={[styles.sectionTitle, isLight && { color: th.textMuted }]}>Hora</Text>
             <View style={styles.row}>
-              <TextInput
-                style={[styles.input, inputLight]}
-                placeholder="Início (HH:MM)"
-                placeholderTextColor={placeholderLight}
+              <TimeInput
                 value={startTime}
                 onChangeText={setStartTime}
+                placeholder="Início"
+                inputLight={inputLight}
+                placeholderLight={placeholderLight}
+                onSelectSuggestion={() => endTimeRef.current?.focus()}
               />
-              <TextInput
-                style={[styles.input, inputLight]}
-                placeholder="Fim (HH:MM)"
-                placeholderTextColor={placeholderLight}
+              <TimeInput
                 value={endTime}
                 onChangeText={setEndTime}
+                placeholder="Fim"
+                inputLight={inputLight}
+                placeholderLight={placeholderLight}
+                inputRef={endTimeRef}
               />
             </View>
 
@@ -357,6 +429,31 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '500',
     fontSize: 15,
+  },
+  timeSuggestions: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 6,
+  },
+  timePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(148,163,184,0.1)',
+    borderWidth: 0.5,
+    borderColor: 'rgba(148,163,184,0.2)',
+  },
+  timePillActive: {
+    backgroundColor: 'rgba(16,185,129,0.18)',
+    borderColor: '#10B981',
+  },
+  timePillText: {
+    color: '#94A3B8',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  timePillTextActive: {
+    color: '#10B981',
   },
 });
 
