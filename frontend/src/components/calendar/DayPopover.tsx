@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { formatDate } from '../../utils/helpers';
 import { useTheme } from '../../theme/themes';
 
-export type DayItemKind = 'shift' | 'event' | 'grat';
+export type DayItemKind = 'shift' | 'event' | 'grat' | 'note';
 
 export interface DayItem {
   id: string;

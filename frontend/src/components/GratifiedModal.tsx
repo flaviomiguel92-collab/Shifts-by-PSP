@@ -41,13 +41,32 @@ export const GratifiedModal: React.FC<GratifiedModalProps> = ({
   const [name, setName] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     setName('');
     setStartTime('');
     setEndTime('');
+    setShowSuggestions(false);
   }, [visible]);
+
+  const filteredTemplates = useMemo(() => {
+    if (!gratifiedTemplates?.length) return [];
+    const q = name.trim();
+    if (!q) return gratifiedTemplates.slice(0, 6);
+    const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const nq = normalize(q);
+    return gratifiedTemplates.filter(t => {
+      const nt = normalize(t.name);
+      if (nt.includes(nq)) return true;
+      let qi = 0;
+      for (let ti = 0; ti < nt.length && qi < nq.length; ti++) {
+        if (nt[ti] === nq[qi]) qi++;
+      }
+      return qi === nq.length;
+    }).slice(0, 6);
+  }, [gratifiedTemplates, name]);
 
   const calc = useMemo(() => {
     if (!startTime || !endTime) return null;
@@ -109,44 +128,38 @@ export const GratifiedModal: React.FC<GratifiedModalProps> = ({
 
           <ScrollView>
             <Text style={[styles.sectionTitle, isLight && { color: th.textMuted }]}>Nome</Text>
-            <TextInput
-              style={[styles.input, inputLight]}
-              placeholder="Ex: Gratificado Operação X"
-              placeholderTextColor={placeholderLight}
-              value={name}
-              onChangeText={setName}
-            />
-
-            {gratifiedTemplates?.length > 0 && (
-              <>
-                <Text style={[styles.sectionTitle, isLight && { color: th.textMuted }]}>Escolher da lista</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <View style={styles.templateRow}>
-                    {gratifiedTemplates.map((t) => (
-                      <TouchableOpacity
-                        key={t.name}
-                        style={[
-                          styles.templateChip,
-                          isLight && { backgroundColor: th.bg, borderColor: th.border },
-                          name === t.name && styles.templateChipActive,
-                        ]}
-                        onPress={() => setName(t.name)}
-                      >
-                        <Text
-                          style={[
-                            styles.templateChipText,
-                            isLight && { color: th.textMuted },
-                            name === t.name && styles.templateChipTextActive,
-                          ]}
-                        >
-                          {t.name}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </ScrollView>
-              </>
-            )}
+            <View>
+              <View style={styles.searchRow}>
+                <Ionicons name="search-outline" size={16} color={isLight ? th.textMuted : '#6B7280'} style={styles.searchIcon} />
+                <TextInput
+                  style={[styles.input, styles.searchInput, inputLight]}
+                  placeholder="Pesquisar ou escrever nome..."
+                  placeholderTextColor={placeholderLight}
+                  value={name}
+                  onChangeText={(t) => { setName(t); setShowSuggestions(true); }}
+                  onFocus={() => setShowSuggestions(true)}
+                />
+              </View>
+              {showSuggestions && filteredTemplates.length > 0 && (
+                <View style={[styles.suggestionsBox, isLight && { backgroundColor: th.bg, borderColor: th.borderStrong }]}>
+                  {filteredTemplates.map((t, i) => (
+                    <TouchableOpacity
+                      key={t.name}
+                      style={[
+                        styles.suggestionItem,
+                        i < filteredTemplates.length - 1 && styles.suggestionBorder,
+                        isLight && { borderBottomColor: th.border },
+                        name === t.name && styles.suggestionActive,
+                      ]}
+                      onPress={() => { setName(t.name); setShowSuggestions(false); }}
+                    >
+                      <Ionicons name="time-outline" size={14} color={isLight ? th.textMuted : '#6B7280'} />
+                      <Text style={[styles.suggestionText, isLight && { color: th.textPrimary }]} numberOfLines={1}>{t.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
 
             <Text style={[styles.sectionTitle, isLight && { color: th.textMuted }]}>Hora</Text>
             <View style={styles.row}>
@@ -250,30 +263,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
   },
-  templateRow: {
+  searchRow: {
     flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 4,
+    alignItems: 'center',
   },
-  templateChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
+  searchIcon: {
+    position: 'absolute',
+    left: 12,
+    zIndex: 1,
+  },
+  searchInput: {
+    paddingLeft: 36,
+  },
+  suggestionsBox: {
     backgroundColor: '#111827',
+    borderRadius: 10,
     borderWidth: 0.5,
     borderColor: '#374151',
+    marginTop: 4,
+    overflow: 'hidden',
   },
-  templateChipActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.2)',
-    borderColor: '#3B82F6',
+  suggestionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  templateChipText: {
-    color: '#9CA3AF',
-    fontWeight: '500',
-    fontSize: 12,
+  suggestionBorder: {
+    borderBottomWidth: 0.5,
+    borderBottomColor: 'rgba(55,65,81,0.5)',
   },
-  templateChipTextActive: {
-    color: '#FFFFFF',
+  suggestionActive: {
+    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+  },
+  suggestionText: {
+    color: '#D1D5DB',
+    fontSize: 13,
+    flex: 1,
   },
   valueCard: {
     backgroundColor: '#111827',

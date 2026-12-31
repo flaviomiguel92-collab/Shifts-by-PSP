@@ -19,7 +19,7 @@ import { useRouter } from 'expo-router';
 import { useDataStore, Cycle, GratifiedEntry } from '../../src/store/dataStore';
 import { readCachedData } from '../../src/services/api';
 import { useCacheStatus } from '../../src/services/dataCache';
-import { Shift, CalendarEvent, ShiftTypeConfig } from '../../src/types';
+import { Shift, CalendarEvent, ShiftTypeConfig, Note } from '../../src/types';
 import {
   formatMonth,
   getCalendarDays,
@@ -138,6 +138,7 @@ export default function CalendarScreen() {
     updateEvent,
     deleteEvent,
     deleteGratifiedEntry,
+    notes,
     currentMonth,
     setCurrentMonth,
   } = useDataStore();
@@ -271,6 +272,17 @@ export default function CalendarScreen() {
     });
     return map;
   }, [events]);
+
+  const notesByDateMap = useMemo(() => {
+    const map = new Map<string, Note[]>();
+    (notes || []).forEach((n) => {
+      const date = String(n?.date || '');
+      if (!date) return;
+      if (!map.has(date)) map.set(date, []);
+      map.get(date)?.push(n);
+    });
+    return map;
+  }, [notes]);
 
   const shiftsMap = useMemo(() => {
     const map = new Map<string, Shift>();
@@ -678,6 +690,15 @@ export default function CalendarScreen() {
         trailing: g.value != null ? `${Number(g.value).toFixed(2)} €` : undefined,
       });
     });
+    (notesByDateMap.get(popupDay) || []).forEach((n) => {
+      out.push({
+        id: n.id,
+        kind: 'note',
+        iconName: 'document-text',
+        color: '#F59E0B',
+        title: n.title || n.content.slice(0, 40),
+      });
+    });
     return out;
   })();
 
@@ -844,6 +865,7 @@ export default function CalendarScreen() {
             holidaysMap={holidaysMap}
             gratifiedByDateMap={gratifiedByDateMap}
             eventsByDateMap={eventsByDateMap}
+            notesByDateMap={notesByDateMap}
             editMode={editMode}
             selectedDates={selectedDates}
             cycleStartDate={cycleStartDate}

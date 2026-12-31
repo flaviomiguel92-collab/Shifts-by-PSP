@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { dateToString } from '../../utils/helpers';
 import { Holiday } from '../../utils/holidays';
-import { Shift, CalendarEvent } from '../../types';
+import { Shift, CalendarEvent, Note } from '../../types';
 import { GratifiedEntry } from '../../store/dataStore';
 import { getThemeColors } from '../../theme/themes';
 
@@ -17,6 +17,7 @@ interface CalendarGridProps {
   holidaysMap: Map<string, Holiday>;
   gratifiedByDateMap: Map<string, GratifiedEntry[]>;
   eventsByDateMap: Map<string, CalendarEvent[]>;
+  notesByDateMap: Map<string, Note[]>;
   editMode: string;
   selectedDates: Set<string>;
   cycleStartDate: string | null;
@@ -31,7 +32,7 @@ interface CalendarGridProps {
 
 export function CalendarGrid({
   weeks, isGridTheme, isLight, t, today, holidaysMap,
-  gratifiedByDateMap, eventsByDateMap, editMode, selectedDates,
+  gratifiedByDateMap, eventsByDateMap, notesByDateMap, editMode, selectedDates,
   cycleStartDate, loading, getShiftForDay, getShiftDisplayColor,
   getShiftDisplayName, isInCycleRange, onDayPress, onDayLongPress,
 }: CalendarGridProps) {
@@ -57,6 +58,7 @@ export function CalendarGrid({
             const hasGratification = dayGratifiedEntries.length > 0;
             const gratifiedCount = dayGratifiedEntries.length;
             const hasEvent = (eventsByDateMap.get(dateStr) || []).length > 0;
+            const hasNote = (notesByDateMap.get(dateStr) || []).length > 0;
             const isCycleStart = cycleStartDate === dateStr;
             const inCycleRange = isInCycleRange(dateStr);
             const isMultiSelected = editMode === 'multi_select' && selectedDates.has(dateStr);
@@ -129,7 +131,10 @@ export function CalendarGrid({
                           </Text>
                         </View>
                       ) : null}
-                      {hasEvent && <View style={styles.gridEventDot} />}
+                      <View style={styles.gridDotRow}>
+                        {hasEvent && <View style={styles.gridEventDot} />}
+                        {hasNote && <View style={styles.gridNoteDot} />}
+                      </View>
                     </>
                   )}
                 </TouchableOpacity>
@@ -185,9 +190,18 @@ export function CalendarGrid({
                   </View>
                 )}
 
-                {hasEvent && !isMultiSelected && (
-                  <View style={styles.eventBadge}>
-                    <Text style={styles.eventBadgeText} numberOfLines={1}>Evento</Text>
+                {(hasEvent || hasNote) && !isMultiSelected && (
+                  <View style={styles.indicatorRow}>
+                    {hasEvent && (
+                      <View style={styles.eventBadge}>
+                        <Text style={styles.eventBadgeText} numberOfLines={1}>Evento</Text>
+                      </View>
+                    )}
+                    {hasNote && (
+                      <View style={styles.noteBadge}>
+                        <Text style={styles.noteBadgeText} numberOfLines={1}>Nota</Text>
+                      </View>
+                    )}
                   </View>
                 )}
 
@@ -337,14 +351,24 @@ const styles = StyleSheet.create({
     color: '#EF4444',
     letterSpacing: 0.4,
   },
-  gridEventDot: {
+  gridDotRow: {
     position: 'absolute',
-    bottom: 5,
-    right: 5,
+    bottom: 4,
+    right: 4,
+    flexDirection: 'row',
+    gap: 3,
+  },
+  gridEventDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#34D399',
+    backgroundColor: '#A78BFA',
+  },
+  gridNoteDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#FBBF24',
   },
   cycleStartCell: {
     backgroundColor: 'rgba(245, 158, 11, 0.3)',
@@ -415,20 +439,37 @@ const styles = StyleSheet.create({
   emptyBadge: {
     height: 18,
   },
-  eventBadge: {
+  indicatorRow: {
+    flexDirection: 'row',
+    gap: 2,
+    alignSelf: 'center',
     marginTop: 1,
+  },
+  eventBadge: {
     paddingHorizontal: 4,
     paddingVertical: 1,
     borderRadius: 4,
     borderWidth: 0.5,
-    borderColor: '#3B82F6',
-    backgroundColor: 'rgba(59,130,246,0.12)',
-    alignSelf: 'center',
+    borderColor: '#A78BFA',
+    backgroundColor: 'rgba(139,92,246,0.12)',
   },
   eventBadgeText: {
     fontSize: 7,
     fontWeight: '500',
-    color: '#60A5FA',
+    color: '#A78BFA',
+  },
+  noteBadge: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 0.5,
+    borderColor: '#FBBF24',
+    backgroundColor: 'rgba(245,158,11,0.12)',
+  },
+  noteBadgeText: {
+    fontSize: 7,
+    fontWeight: '500',
+    color: '#FBBF24',
   },
   multiSelectedCell: {
     backgroundColor: 'rgba(59, 130, 246, 0.22)',

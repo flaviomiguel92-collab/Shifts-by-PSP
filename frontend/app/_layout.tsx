@@ -79,7 +79,7 @@ export default function RootLayout() {
       await Promise.allSettled([
         data.fetchShiftTypes(), data.fetchCycles(), data.fetchGratifiedEntries(), data.fetchEvents(),
         data.fetchShifts(data.currentMonth), data.fetchGratifications(data.currentMonth, data.currentYear),
-        data.fetchOccurrences(),
+        data.fetchOccurrences(), data.fetchNotes(),
       ]);
     };
     void load().catch(() => {});
@@ -107,6 +107,8 @@ export default function RootLayout() {
         <Stack.Protected guard={authenticated}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="configuracao-estupefacientes" />
+          <Stack.Screen name="eventos" />
+          <Stack.Screen name="notas" />
         </Stack.Protected>
         <Stack.Protected guard={!authenticated && !pending}>
           <Stack.Screen name="login" />

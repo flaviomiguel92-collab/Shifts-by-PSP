@@ -45,6 +45,16 @@ export interface CalendarEvent {
   created_at?: string;
 }
 
+export interface Note {
+  id: string;
+  user_id: string;
+  date?: string;
+  title?: string;
+  content: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export type GratificationType = 'hora_extra' | 'gratificacao' | 'premio';
 
 export interface Gratification {

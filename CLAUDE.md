@@ -2,62 +2,121 @@
 
 Este ficheiro resume o estado atual do projeto para que qualquer assistente consiga continuar sem perder contexto.
 
+> Para documentação técnica completa, consultar [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+
 ## Estado atual
 
 - Branch local/remota: `master`
 - Repositório remoto: `origin` em `https://github.com/flaviomiguel92-collab/Shifts-by-PSP.git`
-- Working tree com alterações não commitadas (ver git status)
-- Último commit pushado: `4b625a7 refactor: audit fixes — security, typing, component extraction`
+- Último commit: `2a86b9f Fix occurrence actions and annual gratified totals`
+- Total de commits: 258
+
+## Stack tecnológica
+
+| Componente | Tecnologia |
+|-----------|------------|
+| Frontend | React Native 0.81.5 + Expo SDK 54 + TypeScript 5.9 (strict) |
+| Backend | Python 3.11 + FastAPI 0.115.6 + Motor 3.6 (async MongoDB) |
+| Base de dados | MongoDB (shiftextra_db), 10 coleções |
+| State management | Zustand v5 |
+| Deploy frontend | Vercel (static export) |
+| Deploy backend | Render (Docker) |
+| CI/CD | GitHub Actions (lint, tsc, build, pytest, deploy) |
 
 ## Histórico de commits relevantes
 
 | Commit | Descrição |
 |--------|-----------|
-| `4b625a7` | Audit completo: segurança backend, tipagem TypeScript, extração de componentes |
-| `40a47e9` | Fix deploy Vercel (caminho frontend/frontend) |
-| `850694f` | Fix CI: substituir vercel-action por vercel CLI latest |
-| `e8509d6` | Segurança: cleanup por user_id, /auth/me sem password_hash |
-| `bbd0545` | Remover Metro cache do controlo de versão |
+| `2a86b9f` | Fix occurrence actions and annual gratified totals |
+| `386c2fc` | Add patrol tools menu and configurable narcotics calculator |
+| `ff342c4` | Cache confirmed user data locally for immediate app startup |
+| `8b6bca3` | Fix occurrence photo persistence and restore saved sessions |
+| `44b25da` | Fix persistent session restoration and authentication lifecycle |
+| `c13f720` | Complete security audit — phases 1-4 |
+| `4b625a7` | Audit completo: segurança backend, tipagem TS, extração componentes |
 
-## O que foi feito (completo)
+## Funcionalidades implementadas
 
-### Backend
-- Rotas de shifts reordenadas: fixas antes de `{id}` (evita conflito com `/bulk`, `/reset`)
-- Sessões OAuth standardizadas para 30 dias
-- `DemoAuthRequest` removido (classe sem endpoint)
-- `requirements.txt`: removidos boto3, jq, docxtpl, docx2pdf, pandas, numpy (não usados)
-- Sub-recursos de ocorrências (`persons`, `photos`) validam `user_id`
-- `/api/cleanup/all-data` apaga apenas dados do utilizador autenticado
-- `/api/auth/me` usa `UserPublic` (sem expor `password_hash`)
-- `get_current_user` e `logout`: Authorization header tem prioridade sobre cookie (fix de segurança — cookie do cliente partilhado não deve silenciar o token explícito)
-- Cookies auth unificados: `_cookie_flags()` deteta `ENVIRONMENT=production` → `secure=True, samesite=none`; dev → `secure=False, samesite=lax`
-- **Testes automatizados** (17/17 passam): `backend/tests/test_auth.py` (11 testes) + `backend/tests/test_user_isolation.py` (6 testes); MongoDB real via `pytest.ini asyncio_mode=auto`
-- **Índices MongoDB** corrigidos no startup: `users.email` (unique), `user_sessions.session_token` (unique), `shifts(user_id+date)`, `occurrences.user_id`, `gratifications(user_id+date)`, etc. (anteriores apontavam para coleção errada `db.sessions`)
-- **Persistência de `cycles` e `gratifiedEntries`**: `fetchCycles`/`fetchGratifiedEntries` agora chamados após login/register/session exchange em `authStore.ts`; `clearSyncedCollections` limpa também `cycles` e `gratifiedEntries`; novos endpoints `POST /cycles/reset`, `POST /gratified-entries/reset`, `POST /occurrences/reset` para apagar dados do utilizador; reset actions em `dataStore.ts` agora chamam a API em vez de só limpar localmente
+### Autenticação e Sessões
+- Registo/login com sessões sliding (30 dias TTL, renewal a cada 12h de uso)
+- Bearer token (prioridade) + HttpOnly cookie (web) com proteção CSRF (X-Requested-By)
+- Gestão e revogação de sessões, multi-dispositivo
+- Eliminação de conta com cascade delete de todos os dados
+- Restauração automática de sessão ao abrir a app, retry com backoff
 
-### Frontend
-- `sharp` removido de `package.json`; `package-lock.json` regenerado e sincronizado
-- `frontend/tsconfig.json`: `strict: true` sem override `noImplicitAny: false` (foi workaround temporário; agora removido)
-- `frontend/src/store/dataStore.ts`: migrado de `create<any>` para `create<DataStore>` com interface totalmente tipada
-- `frontend/src/services/api.ts`: todas as funções tipadas (Occurrence, Shift, Gratification); `updateShiftTypeApi` adicionado
-- `frontend/app/(tabs)/ocorrencias.tsx`: reduzido de ~1500 para ~650 linhas
-  - `PersonFormModal` extraído para `frontend/src/components/occurrence/PersonFormModal.tsx`
-  - `CreateOccurrenceModal` extraído para `frontend/src/components/occurrence/CreateOccurrenceModal.tsx`
-- **Calendário UX redesenhado** (`frontend/app/(tabs)/index.tsx`):
-  - `ShiftTypePicker`: máquina de estados `list → selected → edit/create` com edição inline de tipos
-  - `DayShiftEditor` (novo): bottom-sheet para editar turno num dia específico (tipo, hora, nota)
-  - `PaintModeBar` (novo): barra animada slide-up para pintar dias rapidamente
-  - Botão lápis no cabeçalho ativa modo paint; `updateShiftType` no store
-- `frontend/src/store/dataStore.ts`: `updateShiftType` adicionado com optimistic update + sync API
+### Calendário e Turnos
+- Calendário mensal com grelha visual, cores por tipo, feriados portugueses
+- Tipos de turno personalizáveis (server-synced): nome, abreviatura, cor, horários
+- Paint mode para pintura rápida de múltiplos dias
+- Bulk upsert de turnos
+- Ciclos de trabalho repetitivos (server-synced)
+- Eventos pessoais com data, hora, local, nota
 
-### CI/CD
-- Workflow `.github/workflows/deploy.yml` usa `npm ci`, lint, `npx tsc --noEmit`, build web como checks bloqueantes
-- Deploy Vercel via `npx vercel@latest` a partir da raiz do repo (não da pasta `frontend/`)
-- Secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` configurados no GitHub
+### Gratificados (Serviços Extraordinários)
+- Calendário de serviços com motor de cálculo (blocos 4h + frações por hora)
+- Grande/pequeno conforme horário; feriados/fins-de-semana = sempre grande
+- Templates reutilizáveis (local-only), configuração parametrizável (local-only)
+- Totais anuais com paginação, exportação XLSX
 
-## Notas importantes
+### Ocorrências
+- CRUD completo com pessoas (suspeitos, testemunhas, lesados/vítimas)
+- 14+ campos PII por pessoa, fotos (max 5, limpeza EXIF)
+- Encriptação PII com Fernet (flag-gated via PII_ENC_KEY)
+- Status workflow: rascunho → em_análise → concluído → arquivado
+
+### Patrulha
+- Calculadora de estupefacientes (Portaria 94/96)
+- Aritmética racional exata (BigInt), 7 substâncias padrão configuráveis
+- Classificação consumo/tráfico (limiar 10 dias)
+
+### Estatísticas e Exportação
+- Gráficos (barras, linhas, pie) via gifted-charts
+- Comparação mensal (6 meses), dashboard
+- Exportação PDF, CSV, XLSX
+- Backup/restore JSON completo com sync ao servidor
+
+### Infraestrutura
+- Cache local (IndexedDB web / FileSystem native), 25MB, 60 entries, 30 dias TTL
+- Offline resilience (stale-while-revalidate para GETs)
+- Temas dark e light completos (ThemeColors semântico)
+- CI/CD automatizado com quality gates (lint, tsc, build, pytest)
+- Rate limiting (5/min auth, 60/min GET, 2/min reset)
+- Security headers, audit logging, Sentry opcional
+
+## Documentação de referência
+
+- `docs/PROJECT_CONTEXT.md` — Contexto técnico completo (arquitetura, funcionalidades, auditoria, modelos de dados, expansão)
+- `docs/ARCHITECTURE.md` — Arquitetura detalhada e fluxos de dados
+- `docs/DATABASE.md` — Modelos de dados e índices MongoDB
+- `docs/FEATURES.md` — Inventário de funcionalidades
+- `docs/ROADMAP.md` — Roadmap técnico (parcialmente desatualizado)
+
+## Regras obrigatórias
 
 - Branch ativa é `master`, não `main`
-- `shiftTypes` e `cycles` são locais (não estão em MongoDB)
-- A app corre como web (Vercel) e mobile (Expo Go)
-- Não reverter commits sem confirmar com o utilizador
+- Nunca reverter commits sem autorização do utilizador
+- Todos os dados isolados por `user_id` — manter em qualquer novo endpoint
+- IDs são UUIDs string (`str(uuid.uuid4())`), nunca ObjectId
+- Datas em formato `YYYY-MM-DD` em toda a app
+- Validação dupla: frontend E backend
+- Correr `npm run lint` e `npx tsc --noEmit` antes de entregar
+- `PII_ENC_KEY` obrigatória em produção
+
+## Fronteira de persistência
+
+| Dados | Onde vive |
+|-------|----------|
+| shiftTypes, cycles, shifts, gratifications, gratifiedEntries, occurrences, events | Server (MongoDB) + cache local |
+| gratifiedConfig, gratifiedTemplates | Local-only (AsyncStorage) |
+| Dados de estupefacientes | Local por utilizador (sem endpoint backend) |
+| Classificações de ocorrência | Local (AsyncStorage) |
+
+## Problemas conhecidos
+
+- Fotos base64 diretamente em MongoDB (risco limite BSON 16MB)
+- `index.tsx` do calendário com 1332 linhas (candidato a decomposição)
+- `audit_logs` sem TTL/cleanup automático
+- i18n parcial (só perfil tem PT/EN)
+- Sem notificações push
+- `bulkUpsertShifts` no dataStore não atualiza estado local após chamada API
+- Campos deprecated (`startTime`/`endTime`, `shortLabel`) coexistem com novos (`start_time`/`end_time`, `short_name`)

@@ -473,3 +473,46 @@ export const resetEvents = async () => {
   if (!response.ok) throw new Error(`Failed to reset events: ${response.statusText}`);
   return response.json();
 };
+
+// ─── Notes ──────────────────────────────────────────────────────────────────
+
+import type { Note } from '../types';
+
+export const getNotes = async (month?: string): Promise<Note[]> => {
+  const url = month ? `${API_BASE_URL}/notes?month=${encodeURIComponent(month)}` : `${API_BASE_URL}/notes`;
+  const response = await apiFetch(url, { method: 'GET' });
+  if (!response.ok) throw new Error(`Failed to fetch notes: ${response.statusText}`);
+  return response.json();
+};
+
+export const createNoteApi = async (
+  data: Omit<Note, 'id' | 'user_id' | 'created_at' | 'updated_at'>
+): Promise<Note> => {
+  const response = await apiFetch(`${API_BASE_URL}/notes`, { method: 'POST', body: JSON.stringify(data) });
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const body = await response.json();
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
+    } catch { /* ignore parse error */ }
+    throw new Error(`[${response.status}] ${detail}`);
+  }
+  return response.json();
+};
+
+export const updateNoteApi = async (id: string, data: Partial<Note>): Promise<Note> => {
+  const response = await apiFetch(`${API_BASE_URL}/notes/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  if (!response.ok) throw new Error(`Failed to update note: ${response.statusText}`);
+  return response.json();
+};
+
+export const deleteNoteApi = async (id: string): Promise<void> => {
+  const response = await apiFetch(`${API_BASE_URL}/notes/${id}`, { method: 'DELETE' });
+  if (!response.ok && response.status !== 404) throw new Error(`Failed to delete note: ${response.statusText}`);
+};
+
+export const resetNotes = async () => {
+  const response = await apiFetch(`${API_BASE_URL}/notes/reset`, { method: 'POST' });
+  if (!response.ok) throw new Error(`Failed to reset notes: ${response.statusText}`);
+  return response.json();
+};

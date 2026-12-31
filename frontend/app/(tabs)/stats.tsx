@@ -159,17 +159,6 @@ export default function StatsScreen() {
     monthShifts.filter((s: any) => offNames.has(s.shift_type)).length,
     [monthShifts, offNames]);
 
-  const overtimeTypes = useMemo(() => {
-    const names = new Set<string>();
-    (shiftTypes || []).forEach((st: any) => {
-      if (shiftDurationMins(st) > 480) names.add(st.name);
-    });
-    return names;
-  }, [shiftTypes]);
-
-  const overtimeMonth = useMemo(() =>
-    monthShifts.filter((s: any) => overtimeTypes.has(s.shift_type)).length,
-    [monthShifts, overtimeTypes]);
 
   const totalHoursMonth = useMemo(() => {
     let total = 0;
@@ -179,6 +168,12 @@ export default function StatsScreen() {
     });
     return Math.round(total);
   }, [monthShifts, shiftTypes]);
+
+  const gratifiedHoursMonth = useMemo(() => {
+    let total = 0;
+    selectedMonthItems.forEach((g: any) => { total += shiftDurationMins(g) / 60; });
+    return Math.round(total);
+  }, [selectedMonthItems]);
 
   const shiftTypeBreakdown = useMemo(() => {
     const map = new Map<string, number>();
@@ -201,6 +196,37 @@ export default function StatsScreen() {
       text: '',
     })),
     [shiftTypeBreakdown]);
+
+  // ── Hours comparison (service vs gratificados) ────────────────
+  const hoursComparisonData = useMemo(() => {
+    const normalByMonth: Record<string, number> = {};
+    const gratByMonth: Record<string, number> = {};
+    yearShifts.forEach((s: any) => {
+      if (offNames.has(s.shift_type)) return;
+      const month = String(s.date || '').slice(0, 7);
+      const st = (shiftTypes || []).find((t: any) => t.name === s.shift_type);
+      normalByMonth[month] = (normalByMonth[month] || 0) + shiftDurationMins(st) / 60;
+    });
+    yearGrats.forEach((g: any) => {
+      const month = String(g.date || '').slice(0, 7);
+      gratByMonth[month] = (gratByMonth[month] || 0) + shiftDurationMins(g) / 60;
+    });
+    return MONTHS_SHORT.map((label, i) => {
+      const key = `${currentYear}-${String(i + 1).padStart(2, '0')}`;
+      return {
+        stacks: [
+          { value: Math.round(normalByMonth[key] || 0), color: '#3B82F6' },
+          { value: Math.round(gratByMonth[key] || 0), color: '#10B981' },
+        ],
+        label,
+      };
+    });
+  }, [yearShifts, yearGrats, shiftTypes, offNames, currentYear]);
+
+  const hasHoursData = hoursComparisonData.some(d => d.stacks[0].value > 0 || d.stacks[1].value > 0);
+  const hoursMaxValue = Math.max(
+    ...hoursComparisonData.map(d => d.stacks[0].value + d.stacks[1].value), 10,
+  );
 
   // ── Yearly heatmap ────────────────────────────────────────────
   const heatmapData = useMemo(() => {
@@ -233,21 +259,29 @@ export default function StatsScreen() {
 
   const consecutiveWorkingDays = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
-    const sortedShifts = monthShifts
-      .filter((s: any) => !offNames.has(s.shift_type) && s.date <= today)
-      .map((s: any) => s.date)
-      .sort()
-      .reverse();
-    let count = 0;
-    let prev: Date | null = null;
-    for (const dateStr of sortedShifts) {
-      const d = new Date(dateStr + 'T12:00:00');
-      if (!prev) { count = 1; prev = d; continue; }
-      const diff = (prev.getTime() - d.getTime()) / 86400000;
-      if (diff === 1) { count++; prev = d; } else break;
+    const workDates = new Set<string>();
+    monthShifts.forEach((s: any) => {
+      if (!offNames.has(s.shift_type) && s.date <= today) workDates.add(s.date);
+    });
+    selectedMonthItems.forEach((g: any) => {
+      if (g.date && g.date <= today) workDates.add(g.date);
+    });
+    const sorted = Array.from(workDates).sort();
+    if (sorted.length === 0) return 0;
+    let maxStreak = 1;
+    let streak = 1;
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = new Date(sorted[i - 1] + 'T12:00:00');
+      const curr = new Date(sorted[i] + 'T12:00:00');
+      if ((curr.getTime() - prev.getTime()) / 86400000 === 1) {
+        streak++;
+        if (streak > maxStreak) maxStreak = streak;
+      } else {
+        streak = 1;
+      }
     }
-    return count;
-  }, [monthShifts, offNames]);
+    return maxStreak;
+  }, [monthShifts, selectedMonthItems, offNames]);
 
   const lineSpacing = Math.floor(CHART_W / 13);
 
@@ -299,8 +333,8 @@ export default function StatsScreen() {
           <StatCard label="Dias consecutivos" value={consecutiveWorkingDays} icon="flame-outline" color={COLORS.warning} size="sm" />
         </StatCardRow>
         <StatCardRow style={{ marginTop: 10 }}>
-          <StatCard label="Horas trabalhadas" value={`${totalHoursMonth}h`} icon="time-outline" color={COLORS.success} size="sm" />
-          <StatCard label="Turnos >8h" value={overtimeMonth} icon="trending-up-outline" color="#EA580C" size="sm" />
+          <StatCard label="Horas de serviço" value={`${totalHoursMonth}h`} icon="time-outline" color={COLORS.success} size="sm" />
+          <StatCard label="Horas gratificados" value={`${gratifiedHoursMonth}h`} icon="cash-outline" color="#3B82F6" size="sm" />
         </StatCardRow>
 
         {/* Donut chart — shift type distribution */}
@@ -324,7 +358,7 @@ export default function StatsScreen() {
                       alignItems: 'center',
                     }}>
                       <Text style={[styles.donutCenterValue, { color: isLight ? th.textPrimary : '#FFFFFF', lineHeight: 22 }]}>{monthShifts.length}</Text>
-                      <Text style={[styles.donutCenterLabel, isLight && { color: th.textMuted }]}>turnos</Text>
+                      <Text style={[styles.donutCenterLabel, isLight && { color: th.textMuted }]}>dias</Text>
                     </View>
                   </View>
                 )}
@@ -339,6 +373,34 @@ export default function StatsScreen() {
                 ))}
               </View>
             </View>
+          </GlassCard>
+        )}
+
+        {/* Hours comparison — service vs gratificados */}
+        {hasHoursData && (
+          <GlassCard>
+            <Text style={[styles.cardTitle, isLight && { color: th.textPrimary }]}>Horas: Serviço vs Gratificados · {currentYear}</Text>
+            <View style={styles.chartLegendRow}>
+              <View style={[styles.chartLegendDot, { backgroundColor: '#3B82F6' }]} />
+              <Text style={[styles.chartLegendText, isLight && { color: th.textMuted }]}>Serviço</Text>
+              <View style={[styles.chartLegendDot, { backgroundColor: '#10B981' }]} />
+              <Text style={[styles.chartLegendText, isLight && { color: th.textMuted }]}>Gratificados</Text>
+            </View>
+            <BarChart
+              stackData={hoursComparisonData}
+              barWidth={20}
+              spacing={14}
+              roundedTop
+              xAxisThickness={0}
+              yAxisThickness={0}
+              noOfSections={4}
+              maxValue={hoursMaxValue}
+              isAnimated
+              barBorderRadius={4}
+              hideRules
+              yAxisTextStyle={{ color: '#475569', fontSize: 10 }}
+              xAxisLabelTextStyle={{ color: '#475569', fontSize: 9 }}
+            />
           </GlassCard>
         )}
 

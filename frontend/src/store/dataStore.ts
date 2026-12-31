@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import * as api from '../services/api';
 import { storage } from '../utils/storage';
-import { ShiftTypeConfig, Shift, Gratification, CalendarEvent } from '../types';
+import { ShiftTypeConfig, Shift, Gratification, CalendarEvent, Note } from '../types';
 import { Occurrence } from '../types/occurrence';
 import { getCurrentMonth, getCurrentYear } from '../utils/helpers';
 import { dataCache } from '../services/dataCache';
@@ -82,6 +82,7 @@ interface DataStore {
   cycles: Cycle[];
   events: CalendarEvent[];
   occurrences: Occurrence[];
+  notes: Note[];
   gratifiedConfig: GratifiedConfig;
   gratifiedTemplates: GratifiedTemplate[];
   gratifiedEntries: GratifiedEntry[];
@@ -138,6 +139,11 @@ interface DataStore {
   updateEvent: (id: string, data: Partial<CalendarEvent>) => Promise<void>;
   deleteEvent: (id: string) => Promise<void>;
 
+  fetchNotes: (month?: string) => Promise<void>;
+  createNote: (data: Omit<Note, 'id' | 'user_id' | 'created_at' | 'updated_at'>) => Promise<Note>;
+  updateNote: (id: string, data: Partial<Note>) => Promise<Note>;
+  deleteNote: (id: string) => Promise<void>;
+
   setGratifiedConfig: (partial: Partial<GratifiedConfig>) => Promise<void>;
   upsertGratifiedTemplate: (template: GratifiedTemplate) => Promise<void>;
   deleteGratifiedTemplate: (name: string) => Promise<void>;
@@ -173,6 +179,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   cycles: [],
   events: [],
   occurrences: [],
+  notes: [],
   gratifiedConfig: DEFAULT_GRATIFIED_CONFIG,
   gratifiedTemplates: [],
   gratifiedEntries: [],
@@ -184,7 +191,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
   setCurrentYear: (year) => set({ currentYear: year }),
 
   clearSyncedCollections: () =>
-    set({ shifts: [], shiftTypes: [], gratifications: [], occurrences: [], cycles: [], events: [], gratifiedEntries: [], gratifiedEntriesByYear: {} }),
+    set({ shifts: [], shiftTypes: [], gratifications: [], occurrences: [], cycles: [], events: [], notes: [], gratifiedEntries: [], gratifiedEntriesByYear: {} }),
 
   hydrateCache: () => {
     const lastScope = dataCache.keys().filter((key) => /^\/api\/shifts\?month=\d{4}-\d{2}$/.test(key)).slice(-1)[0];
@@ -204,6 +211,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifiedEntriesByYear: annualEntries ? { [month.slice(0, 4)]: annualEntries as unknown as GratifiedEntry[] } : {},
       gratifications: read(`gratifications?month=${month}&year=${month.slice(0, 4)}`) as Gratification[],
       occurrences: read('occurrences') as Occurrence[],
+      notes: read(`notes?month=${month}`, 'notes') as Note[],
     });
   },
 
@@ -357,6 +365,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifications: [],
       cycles: [],
       occurrences: [],
+      notes: [],
       gratifiedConfig: { ...DEFAULT_GRATIFIED_CONFIG },
       gratifiedTemplates: [],
       gratifiedEntries: [],
@@ -398,6 +407,7 @@ export const useDataStore = create<DataStore>((set, get) => ({
       gratifiedEntriesByYear: {},
       shifts: Array.isArray(payload.shifts) ? payload.shifts as Shift[] : get().shifts,
       gratifications: Array.isArray(payload.gratifications) ? payload.gratifications as Gratification[] : get().gratifications,
+      notes: Array.isArray(payload.notes) ? payload.notes as Note[] : get().notes,
     });
     await get().saveData();
 
@@ -449,6 +459,17 @@ export const useDataStore = create<DataStore>((set, get) => ({
       }
     } catch (e) {
       console.warn('[restoreFromBackup] cycles sync failed:', e);
+    }
+
+    try {
+      if (Array.isArray(payload.notes) && (payload.notes as Note[]).length > 0) {
+        await api.resetNotes();
+        for (const n of payload.notes as Note[]) {
+          await api.createNoteApi({ content: n.content, title: n.title, date: n.date });
+        }
+      }
+    } catch (e) {
+      console.warn('[restoreFromBackup] notes sync failed:', e);
     }
   },
 
@@ -579,6 +600,36 @@ export const useDataStore = create<DataStore>((set, get) => ({
     set((state) => ({ events: state.events.filter((e) => e.id !== id) }));
   },
 
+  // ==================== NOTES ====================
+
+  fetchNotes: async (month) => {
+    const saved = api.readCachedData(month ? `notes?month=${encodeURIComponent(month)}` : 'notes');
+    if (Array.isArray(saved)) set({ notes: saved });
+    try {
+      const result = await api.getNotes(month);
+      if (!month || month === get().currentMonth) set({ notes: result });
+    } catch (error) {
+      console.warn('[dataStore] fetchNotes failed:', error);
+    }
+  },
+
+  createNote: async (data) => {
+    const created = await api.createNoteApi(data);
+    set((state) => ({ notes: [created, ...state.notes] }));
+    return created;
+  },
+
+  updateNote: async (id, data) => {
+    const updated = await api.updateNoteApi(id, data);
+    set((state) => ({ notes: state.notes.map((n) => (n.id === id ? updated : n)) }));
+    return updated;
+  },
+
+  deleteNote: async (id) => {
+    await api.deleteNoteApi(id);
+    set((state) => ({ notes: state.notes.filter((n) => n.id !== id) }));
+  },
+
   // ==================== GRATIFIED CONFIG ====================
 
   setGratifiedConfig: async (partial) => {
@@ -596,8 +647,9 @@ export const useDataStore = create<DataStore>((set, get) => ({
       const next = [...state.gratifiedTemplates];
       const item = { ...template, name };
       if (existingIndex >= 0) {
-        next[existingIndex] = { ...next[existingIndex], ...item };
-        return { gratifiedTemplates: next };
+        const merged = { ...next[existingIndex], ...item };
+        next.splice(existingIndex, 1);
+        return { gratifiedTemplates: [merged, ...next] };
       }
       return { gratifiedTemplates: [item, ...next] };
     });
